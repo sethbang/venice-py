@@ -54,7 +54,10 @@
       }
     },
     "GET /api_keys/generate_web3_key": {
-      "params": [],
+      "params": [
+        "query.address",
+        "query.apiKeyType"
+      ],
       "request_content_types": [],
       "responses": {
         "200": {
@@ -63,6 +66,7 @@
           ],
           "fields": [
             "data",
+            "data.message",
             "data.token",
             "success"
           ]
@@ -2164,6 +2168,10 @@
     ],
     "GET /api_keys response.200.object": [
       "\"list\""
+    ],
+    "GET /api_keys/generate_web3_key query.apiKeyType": [
+      "\"ADMIN\"",
+      "\"INFERENCE\""
     ],
     "GET /api_keys/rate_limits/log response.200.data[].rateLimitType": [
       "\"FAILED_REQUESTS\"",
