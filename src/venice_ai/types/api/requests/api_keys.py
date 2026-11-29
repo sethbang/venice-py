@@ -103,10 +103,23 @@ class UpdateApiKeyRequest(BaseModel):
 class Web3CreateApiKeyRequest(BaseModel):
     """Web3 API key creation request"""
 
-    apiKeyType: Literal["INFERENCE", "ADMIN"] = Field(..., description="API key type")
-    address: str = Field(..., description="Wallet address")
-    signature: str = Field(..., description="Signed token")
-    token: str = Field(..., description="Token from generate_web3_key endpoint")
+    apiKeyType: Literal["INFERENCE", "ADMIN"] = Field(
+        ...,
+        description=(
+            "API key type. Must match the type named in the signed message, so pass "
+            "the same value to get_web3_token(). A legacy token can only create "
+            "INFERENCE keys."
+        ),
+    )
+    address: str = Field(..., description="The wallet address passed to get_web3_token()")
+    signature: str = Field(
+        ...,
+        description=(
+            "The personal_sign signature of the message get_web3_token() returned "
+            "(of the token itself for a legacy token requested without an address)"
+        ),
+    )
+    token: str = Field(..., description="Token from get_web3_token(). Each token mints one key.")
 
     # Optional parameters
     description: str | None = Field(default="Web3 API Key", description="API key description")

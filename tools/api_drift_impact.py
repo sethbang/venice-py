@@ -4,20 +4,24 @@
 change means for the SDK, using the SDK's own pydantic models:
 
 - **Needs SDK work**: a gap the SDK provably has. A new endpoint, a request
-  field no SDK request model has, a field the public method has no argument
-  for, or a new value on a request field the SDK restricts to a fixed set.
+  field no SDK request model has, a field or query parameter the public method
+  has no argument for, or a new value on a request field or query parameter the
+  SDK restricts to a fixed set.
 - **Review**: anything that cannot be decided from the models, such as a
   removed field the SDK may still send, a content-type or status-code change,
-  query parameters, or an endpoint with no mapped request model. Also a new
-  value the typed models lack on a field that takes a raw dict too: callers can
-  send it, but the typed models need a look.
+  path and header parameters, a query parameter only ``extra_query`` can send,
+  or an endpoint with no mapped request model or method. Also a new value the
+  typed models lack on a field that takes a raw dict too: callers can send it,
+  but the typed models need a look.
 - **No SDK change**: only what the SDK provably already handles. New values on
   request fields the SDK types as open strings, and new response fields or
   values, which response models accept by construction (enforced by
   ``tests/unit/type_defs/test_response_models_tolerant.py``).
 
 Request fields are resolved against ``model_fields`` (and aliases) through
-nested models, lists and maps. Do not replace this with a grep of the source:
+nested models, lists and maps. Query parameters are resolved against the
+signature and type hints of the public method in ``QUERY_METHODS``. That
+compares argument names, not the key the method writes into its query string. Do not replace this with a grep of the source:
 ordinary words like ``noise`` or ``factor`` match unrelated docstrings and read
 as covered when they are not modelled.
 
@@ -43,8 +47,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import api_drift as drift  # noqa: E402
 
+from venice_ai.resources.api_keys import ApiKeys  # noqa: E402
+from venice_ai.resources.billing import Billing  # noqa: E402
+from venice_ai.resources.characters import Characters  # noqa: E402
 from venice_ai.resources.chat.completions import ChatCompletions  # noqa: E402
+from venice_ai.resources.models import Models  # noqa: E402
 from venice_ai.resources.responses import Responses  # noqa: E402
+from venice_ai.resources.x402 import X402  # noqa: E402
 from venice_ai.types.api.augment import AugmentScrapeRequest, AugmentSearchRequest  # noqa: E402
 from venice_ai.types.api.requests.api_keys import (  # noqa: E402
     CreateApiKeyRequest,
@@ -129,6 +138,32 @@ PUBLIC_METHODS: dict[str, Callable[..., Any]] = {
     "POST /chat/completions": ChatCompletions.create,
     "POST /responses": Responses.create,
 }
+
+# The public method that sends each endpoint's query parameters. A query
+# parameter is sendable when the method has an argument with its spec name or
+# that name in snake_case, or the name ``QUERY_ARGUMENTS`` gives. A test fails
+# when an endpoint in the snapshot has query parameters but no entry here.
+QUERY_METHODS: dict[str, Callable[..., Any]] = {
+    "DELETE /api_keys": ApiKeys.delete,
+    "GET /api_keys/generate_web3_key": ApiKeys.get_web3_token,
+    "GET /billing/usage-analytics": Billing.get_usage_analytics,
+    "GET /billing/usage-history": Billing.get_usage_history,
+    "GET /characters": Characters.list,
+    "GET /characters/{slug}/reviews": Characters.reviews,
+    "GET /models": Models.list,
+    "GET /models/compatibility_mapping": Models.list_compatibility,
+    "GET /models/traits": Models.list_traits,
+    "GET /x402/transactions/{walletAddress}": X402.transactions,
+}
+
+# Query parameters a method takes under a name that is neither the spec name
+# nor its snake_case form, by endpoint.
+QUERY_ARGUMENTS: dict[str, dict[str, str]] = {
+    "DELETE /api_keys": {"id": "api_key_id"},
+}
+
+# An argument that forwards arbitrary query parameters.
+EXTRA_QUERY = "extra_query"
 
 # Endpoints with a request body but no request model to check it against.
 UNMODELLED: dict[str, str] = {
@@ -292,6 +327,8 @@ class Usage:
     endpoint: str
     where: str  # "body", "response" or "parameter"
     path: str
+    # For a parameter, where it goes: ``query.type``, ``path.id``, ``header.X``.
+    param: str = ""
 
 
 def enum_usages(spec: dict[str, Any]) -> dict[str, list[Usage]]:
@@ -347,7 +384,7 @@ def enum_usages(spec: dict[str, Any]) -> dict[str, list[Usage]]:
             endpoint = f"{method.upper()} {raw_path}"
             for param in drift._operation_parameters(path_item, operation, spec, endpoint):
                 location = f"{param['in']}.{param['name']}"
-                usage = Usage(endpoint, "parameter", location)
+                usage = Usage(endpoint, "parameter", "", param=location)
                 walk(param.get("schema"), f"{endpoint} {location}", "", usage, frozenset(), 0)
             body, _ = drift._deref(operation.get("requestBody"), spec, frozenset())
             for media in ((body or {}).get("content") or {}).values():
@@ -404,6 +441,69 @@ def _method_gap(endpoint: str, path: str) -> str | None:
     return f"`{method.__qualname__}()` has no `{top}` argument, so callers cannot send it"
 
 
+def _snake(name: str) -> str:
+    return re.sub(r"(?<=[a-z0-9])([A-Z])", r"_\1", name).lower()
+
+
+def _query_argument(endpoint: str, name: str) -> str | None:
+    """The argument of the endpoint's method that sends query parameter ``name``."""
+    method = QUERY_METHODS[endpoint]
+    parameters = inspect.signature(method).parameters
+    explicit = QUERY_ARGUMENTS.get(endpoint, {}).get(name)
+    for candidate in (explicit, name, _snake(name)):
+        if candidate is not None and candidate in parameters:
+            return candidate
+    return None
+
+
+def _has_extra_query(endpoint: str) -> bool:
+    method = QUERY_METHODS[endpoint]
+    return EXTRA_QUERY in inspect.signature(method).parameters
+
+
+def _classify_query_added(item: drift.Item, name: str) -> drift.Item:
+    method = QUERY_METHODS.get(item.subject)
+    if method is None:
+        return _with(item, drift.REVIEW, "No SDK method is mapped for this endpoint's query")
+    argument = _query_argument(item.subject, name)
+    if argument is not None:
+        return _with(item, drift.NO_CHANGE, f"`{method.__qualname__}()` already takes `{argument}`")
+    if _has_extra_query(item.subject):
+        return _with(
+            item,
+            drift.REVIEW,
+            f"`{method.__qualname__}()` has no `{name}` argument, but `{EXTRA_QUERY}` can send it",
+        )
+    return _with(
+        item,
+        drift.NEEDS_WORK,
+        f"`{method.__qualname__}()` has no `{name}` argument, so callers cannot send it",
+    )
+
+
+def _query_leaves(endpoint: str, name: str, path: str) -> list[Any] | str:
+    """The annotations a query parameter's enum reaches, or why they can't be had."""
+    method = QUERY_METHODS[endpoint]
+    argument = _query_argument(endpoint, name)
+    if argument is None:
+        if _has_extra_query(endpoint):
+            return f"`{name}` on {endpoint} is not a named argument; `{EXTRA_QUERY}` can send it"
+        return f"`{method.__qualname__}()` has no `{name}` argument, so callers cannot send it"
+    try:
+        hint = typing.get_type_hints(method)[argument]
+    except Exception as exc:  # an annotation that cannot be evaluated
+        return f"Cannot read the type of `{method.__qualname__}({argument})`: {exc}"
+    current: list[Any] = [hint]
+    for token in _tokens(path):
+        current = [
+            reached
+            for annotation in current
+            for arm in _arms(annotation)
+            for reached in (_step(arm, token) or [])
+        ]
+    return current or [Any]
+
+
 def _classify_param_added(item: drift.Item) -> drift.Item:
     """Classify an added field and every field folded under it.
 
@@ -420,7 +520,9 @@ def _classify_param_added(item: drift.Item) -> drift.Item:
 def _classify_added_path(item: drift.Item, param: str) -> drift.Item:
     path = _body_path(param)
     if path is None:
-        return _with(item, drift.REVIEW, "Query, path and header parameters are not checked")
+        if param.startswith("query."):
+            return _classify_query_added(item, param[len("query.") :])
+        return _with(item, drift.REVIEW, "Path and header parameters are not checked")
     if item.subject in UNMODELLED:
         return _with(item, drift.REVIEW, f"No request model to check: {UNMODELLED[item.subject]}")
     models = MODEL_MAP.get(item.subject)
@@ -447,6 +549,10 @@ def _classify_added_path(item: drift.Item, param: str) -> drift.Item:
 
 
 def _classify_param_removed(item: drift.Item) -> drift.Item:
+    if item.detail.startswith("query.") and item.subject in QUERY_METHODS:
+        if _query_argument(item.subject, item.detail[len("query.") :]) is None:
+            return _with(item, drift.NO_CHANGE, "The SDK does not send this parameter")
+        return _with(item, drift.REVIEW, "The SDK still sends this parameter when it is set")
     path = _body_path(item.detail)
     models = MODEL_MAP.get(item.subject)
     if path is None or models is None:
@@ -461,6 +567,37 @@ def _decode(member: str) -> Any:
         return json.loads(member)
     except ValueError:
         return member
+
+
+def _accepts_query(leaves: list[Any], value: Any) -> bool:
+    """Like ``_accepts``, for a query string: ``"true"``/``"false"`` fit a bool."""
+    if _accepts(leaves, value):
+        return True
+    return value in ("true", "false") and _accepts(leaves, value == "true")
+
+
+def _judge_values(
+    leaves: list[Any], values: list[Any], path: str, endpoint: str, *, query: bool = False
+) -> tuple[str, str]:
+    """Whether a field typed with ``leaves`` takes every new enum value."""
+    typed = _typed(leaves)
+    accepts = _accepts_query if query else _accepts
+    rejected = [v for v in values if not accepts(typed, v)]
+    if rejected:
+        shown = ", ".join(json.dumps(v) for v in rejected)
+        if len(typed) != len(leaves):
+            return (
+                drift.REVIEW,
+                f"The typed SDK models for `{path}` on {endpoint} do not "
+                f"include {shown}, but a raw dict can already send them",
+            )
+        return (
+            drift.NEEDS_WORK,
+            f"The SDK restricts `{path}` on {endpoint} to a fixed set that does not include {shown}",
+        )
+    if _open_type(typed):
+        return (drift.NO_CHANGE, f"The SDK accepts any value for `{path}`")
+    return (drift.NO_CHANGE, f"The SDK already accepts these values for `{path}`")
 
 
 def _classify_enum_added(item: drift.Item, usages: dict[str, list[Usage]]) -> drift.Item:
@@ -479,7 +616,26 @@ def _classify_enum_added(item: drift.Item, usages: dict[str, list[Usage]]) -> dr
             )
             continue
         if usage.where == "parameter":
-            verdicts.append((drift.REVIEW, f"Used by query/path parameter on {usage.endpoint}"))
+            location = usage.param or "parameter"
+            if not location.startswith("query.") or usage.endpoint not in QUERY_METHODS:
+                verdicts.append((drift.REVIEW, f"Used by `{location}` on {usage.endpoint}"))
+                continue
+            name = location[len("query.") :]
+            leaves_or_reason = _query_leaves(usage.endpoint, name, usage.path)
+            if isinstance(leaves_or_reason, str):
+                group = (
+                    drift.REVIEW
+                    if _query_argument(usage.endpoint, name) is not None
+                    or _has_extra_query(usage.endpoint)
+                    else drift.NEEDS_WORK
+                )
+                verdicts.append((group, leaves_or_reason))
+                continue
+            verdicts.append(
+                _judge_values(
+                    leaves_or_reason, values, location + usage.path, usage.endpoint, query=True
+                )
+            )
             continue
         if usage.endpoint in UNMODELLED:
             verdicts.append((drift.REVIEW, f"{usage.endpoint} has no request model to check"))
@@ -507,32 +663,7 @@ def _classify_enum_added(item: drift.Item, usages: dict[str, list[Usage]]) -> dr
                 (drift.REVIEW, f"`{usage.path}` on {usage.endpoint} is not typed by the SDK")
             )
             continue
-        typed = _typed(leaves)
-        rejected = [v for v in values if not _accepts(typed, v)]
-        if rejected:
-            shown = ", ".join(json.dumps(v) for v in rejected)
-            if len(typed) != len(leaves):
-                verdicts.append(
-                    (
-                        drift.REVIEW,
-                        f"The typed SDK models for `{usage.path}` on {usage.endpoint} do not "
-                        f"include {shown}, but a raw dict can already send them",
-                    )
-                )
-                continue
-            verdicts.append(
-                (
-                    drift.NEEDS_WORK,
-                    f"The SDK restricts `{usage.path}` on {usage.endpoint} to a fixed set "
-                    f"that does not include {shown}",
-                )
-            )
-        elif _open_type(typed):
-            verdicts.append((drift.NO_CHANGE, f"The SDK accepts any value for `{usage.path}`"))
-        else:
-            verdicts.append(
-                (drift.NO_CHANGE, f"The SDK already accepts these values for `{usage.path}`")
-            )
+        verdicts.append(_judge_values(leaves, values, usage.path, usage.endpoint))
     group, _ = min(verdicts, key=lambda v: _RANK[v[0]])
     reasons = sorted({reason for g, reason in verdicts if g == group})
     return _with(item, group, "; ".join(reasons))

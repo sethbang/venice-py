@@ -90,7 +90,7 @@ examples/
 │   └── cost_management.py       # Cost tracking, estimate vs actual, price-based model choice, budgets
 ├── api_keys/                    # API key management examples
 │   ├── key_management.py        # List keys, rate limits, create/use/update/delete a temporary real key, list this example's leftovers (deleted only on request)
-│   └── web3_key.py              # Wallet key flow: token, local signing; mint only with VENICE_RUN_WEB3_MINT=1
+│   └── web3_key.py              # Wallet key flow: token + key-request message, local signing; mint only with VENICE_RUN_WEB3_MINT=1
 ├── billing/                     # Billing and usage examples
 │   └── usage_analytics.py       # Account balance vs key headroom, usage ledger and analytics
 ├── characters/                  # Character API examples
@@ -258,7 +258,7 @@ With an opt-in:
 | `VENICE_RUN_PAID_MUSIC=1` | `music/music_generation.py` | Make every generation; without it every model is quoted and the example exits `77` |
 | `VENICE_RUN_PAID_VOICE_CHANGER=1` | `audio/voice_changer.py` | Queue a conversion, about $0.35; without it the example prints the quote and exits `77` |
 | `VENICE_TTS_STYLE_MODEL` | `audio/text_to_speech.py` | Model to send the style controls (`prompt`, `temperature`, `top_p`) to, for a catalog that lists no model advertising them |
-| `VENICE_RUN_WEB3_MINT=1` | `api_keys/web3_key.py` | Also post the signed token to `create_web3_key()`. With the throwaway wallet the expected answer is a 400 |
+| `VENICE_RUN_WEB3_MINT=1` | `api_keys/web3_key.py` | Also post the signed key-request message to `create_web3_key()`. With the throwaway wallet the expected answer is a 400 |
 | `VENICE_HTTP_CLIENT__TIMEOUT` | `advanced/env_configuration.py` sets it itself | The script sets, unsets and restores it itself to show what it does; the value in your shell does not change the result |
 | `VENICE_BACKEND__REDIS__REDIS_URL`, `VENICE_REDIS_URL`, `REDIS_URL` | `basic/client_setup.py`, `advanced/redis_backend.py`, and `VENICE_REDIS_URL` in `advanced/performance_optimization.py` | Redis for the shared rate-limit state. The first one set wins, in this order: `VENICE_BACKEND__REDIS__REDIS_URL` is the SDK's own setting (`VeniceAIConfig.backend.redis.redis_url`), `VENICE_REDIS_URL` is a convenience name the examples read, and `REDIS_URL` is the conventional fallback |
 | `VENICE_RUN_PAID_IMAGES=1` | `image/batch_generation.py`, `image/style_variants.py`, `image/generation_options.py`, `image/multi_edit.py` | Make the paid generations of the first three: 16 images in 15 requests, 11, and up to 9 (7 when the catalog lists no transparent-background model); without it they resolve the model, print the plan and catalog price, and exit `77`. In `multi_edit.py` it adds the four-input section; without it that section prints its price and is skipped, and the rest still runs and spends |

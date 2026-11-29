@@ -808,3 +808,146 @@ def test_public_methods_take_every_top_level_field_in_the_snapshot():
             if param != path and impact._method_gap(endpoint, path):
                 unreachable.add((endpoint, path))
     assert not unreachable
+
+
+# --------------------------------------------------------------------------- #
+# Query parameters, judged by the public method's signature
+# --------------------------------------------------------------------------- #
+
+
+def _query_enum(endpoint: str, name: str, *values: str) -> tuple[Any, dict[str, Any]]:
+    key = f"{endpoint} query.{name}"
+    usage = impact.Usage(endpoint, "parameter", "", param=f"query.{name}")
+    return drift.Item("enum_added", key, values=values), {key: [usage]}
+
+
+def test_query_param_the_method_takes_needs_no_change():
+    item = drift.Item("param_added", "GET /models", "query.type")
+    verdict = impact._classify_param_added(item)
+    assert verdict.group == drift.NO_CHANGE
+    assert "Models.list()" in verdict.reason
+
+
+def test_query_param_matches_the_snake_case_argument():
+    item = drift.Item("param_added", "GET /characters", "query.isWebEnabled")
+    verdict = impact._classify_param_added(item)
+    assert verdict.group == drift.NO_CHANGE
+    assert "is_web_enabled" in verdict.reason
+
+
+def test_query_param_matches_an_explicit_argument_name():
+    item = drift.Item("param_added", "DELETE /api_keys", "query.id")
+    verdict = impact._classify_param_added(item)
+    assert verdict.group == drift.NO_CHANGE
+    assert "api_key_id" in verdict.reason
+
+
+def test_query_param_the_method_cannot_take_needs_sdk_work():
+    item = drift.Item("param_added", "GET /models", "query.brandNewFilter")
+    verdict = impact._classify_param_added(item)
+    assert verdict.group == drift.NEEDS_WORK
+    assert "Models.list()" in verdict.reason
+    assert "brandNewFilter" in verdict.reason
+
+
+def test_query_param_only_extra_query_can_send_needs_review():
+    item = drift.Item("param_added", "GET /characters", "query.brandNewFilter")
+    verdict = impact._classify_param_added(item)
+    assert verdict.group == drift.REVIEW
+    assert "extra_query" in verdict.reason
+
+
+def test_query_param_on_an_unmapped_endpoint_needs_review():
+    item = drift.Item("param_added", "GET /nowhere", "query.x")
+    assert impact._classify_param_added(item).group == drift.REVIEW
+
+
+def test_path_and_header_params_are_still_reviewed():
+    for detail in ("header.X-New", "path.id"):
+        item = drift.Item("param_added", "GET /models", detail)
+        verdict = impact._classify_param_added(item)
+        assert verdict.group == drift.REVIEW
+        assert "Path and header" in verdict.reason
+
+
+def test_web3_key_request_params_were_sdk_work_before_the_sdk_took_them(monkeypatch):
+    """The drift that filed #194: ``address``/``apiKeyType`` on the web3 token GET."""
+
+    async def get_web3_token(self):
+        raise AssertionError
+
+    for name in ("address", "apiKeyType"):
+        item = drift.Item("param_added", "GET /api_keys/generate_web3_key", f"query.{name}")
+        assert impact._classify_param_added(item).group == drift.NO_CHANGE
+    monkeypatch.setitem(impact.QUERY_METHODS, "GET /api_keys/generate_web3_key", get_web3_token)
+    for name in ("address", "apiKeyType"):
+        item = drift.Item("param_added", "GET /api_keys/generate_web3_key", f"query.{name}")
+        verdict = impact._classify_param_added(item)
+        assert verdict.group == drift.NEEDS_WORK, verdict
+    item, usages = _query_enum("GET /api_keys/generate_web3_key", "apiKeyType", '"ADMIN"')
+    assert impact._classify_enum_added(item, usages).group == drift.NEEDS_WORK
+
+
+def test_new_value_outside_a_closed_query_literal_needs_sdk_work():
+    item, usages = _query_enum("GET /models", "type", '"hologram"')
+    verdict = impact._classify_enum_added(item, usages)
+    assert verdict.group == drift.NEEDS_WORK
+    assert '"hologram"' in verdict.reason
+    known, usages = _query_enum("GET /models", "type", '"text"')
+    assert impact._classify_enum_added(known, usages).group == drift.NO_CHANGE
+
+
+def test_new_value_on_an_open_query_argument_needs_no_change():
+    item, usages = _query_enum("GET /models/traits", "type", '"hologram"')
+    verdict = impact._classify_enum_added(item, usages)
+    assert verdict.group == drift.NO_CHANGE
+    assert "accepts any value" in verdict.reason
+
+
+def test_true_false_query_strings_fit_a_bool_argument():
+    item, usages = _query_enum("GET /characters", "isAdult", '"true"', '"false"')
+    assert impact._classify_enum_added(item, usages).group == drift.NO_CHANGE
+    item, usages = _query_enum("GET /characters", "isAdult", '"maybe"')
+    assert impact._classify_enum_added(item, usages).group == drift.NEEDS_WORK
+
+
+def test_enum_on_a_query_param_the_method_lacks_needs_sdk_work():
+    item, usages = _query_enum("GET /models", "brandNewFilter", '"a"')
+    verdict = impact._classify_enum_added(item, usages)
+    assert verdict.group == drift.NEEDS_WORK
+    assert "Models.list()" in verdict.reason
+
+
+def test_removed_query_param_the_sdk_sends_needs_review():
+    sent = drift.Item("param_removed", "GET /models", "query.type")
+    assert impact._classify_param_removed(sent).group == drift.REVIEW
+    unsent = drift.Item("param_removed", "GET /models", "query.neverSent")
+    assert impact._classify_param_removed(unsent).group == drift.NO_CHANGE
+
+
+def test_query_methods_cover_every_endpoint_with_query_params():
+    data = json.loads(drift.DEFAULT_SNAPSHOT.read_text(encoding="utf-8"))
+    with_query = {
+        endpoint
+        for endpoint, entry in data["endpoints"].items()
+        if any(param.startswith("query.") for param in entry["params"])
+    }
+    assert with_query
+    assert not sorted(with_query - set(impact.QUERY_METHODS)), (
+        "add these to QUERY_METHODS in tools/api_drift_impact.py"
+    )
+    assert not sorted(set(impact.QUERY_METHODS) - set(data["endpoints"])), (
+        "stale entries in QUERY_METHODS"
+    )
+
+
+def test_query_methods_take_every_query_param_in_the_snapshot():
+    data = json.loads(drift.DEFAULT_SNAPSHOT.read_text(encoding="utf-8"))
+    missing = {
+        (endpoint, param)
+        for endpoint in impact.QUERY_METHODS
+        for param in data["endpoints"][endpoint]["params"]
+        if param.startswith("query.")
+        and impact._query_argument(endpoint, param.removeprefix("query.")) is None
+    }
+    assert not missing

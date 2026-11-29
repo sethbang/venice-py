@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-11-29
+
+Wallet-minted API keys move to Venice's key-request message. Venice stops accepting the legacy web3 token on 2026-12-26, so update any code that calls `api_keys.get_web3_token()` without `address`. See **Added**, **Changed** and **Upgrading**.
+
+### Added
+
+- **`address` and `apiKeyType` on `api_keys.get_web3_token()`.** With `address`, Venice returns a readable key-request message bound to that wallet and key type, typed as `Web3TokenData.message`. Sign `message` with `personal_sign`, then pass the signature, the token, the same `address` and the same `apiKeyType` to `create_web3_key()`. Each token mints one key, and the token and message expire after 15 minutes.
+
+### Changed
+
+- **`get_web3_token()` without `address` emits a `FutureWarning`.** That call returns a legacy token, which Venice stops accepting on 2026-12-26 and which can no longer create ADMIN keys. `get_web3_token(apiKeyType="ADMIN")` without `address` raises `ValueError` before any request is sent; Venice rejects it too.
+- **`Web3CreateApiKeyRequest` field descriptions** now say `signature` is over the key-request message (over the token only for a legacy token) and that `apiKeyType` must match the signed message.
+- **`examples/api_keys/web3_key.py`** uses the key-request message. With `VENICE_RUN_WEB3_MINT=1` it now passes only when Venice refuses the throwaway wallet for having no staked VVV, which it checks after the signature, so any other refusal fails the run.
+- **API drift reports check query parameters.** `tools/api_drift.py` used to list every query parameter under **Review**. It now checks each against the SDK method in `QUERY_METHODS`: one the method has no argument for, or a new enum value outside the argument's type, is listed under **Needs SDK work**, and one it already takes needs no SDK change. Path and header parameters are still listed under **Review**.
+
+### Upgrading
+
+- **Pass `address` to `get_web3_token()` and sign `data.message`.** Code that calls it without `address` and signs `data.token` keeps working until 2026-12-26, but now sees a `FutureWarning`, which Python shows by default. Sending `apiKeyType="ADMIN"` with a legacy token already fails, so ADMIN key minting needs the new flow now. Pass the same `apiKeyType` to `get_web3_token()` and to `Web3CreateApiKeyRequest`.
+
 ## [2.15.0] - 2026-11-24
 
 HDR video: generate it, quote it, and find the models that support it. Nothing is removed and nothing existing changes behavior. See **Added**.
@@ -1504,7 +1523,11 @@ _Initial public release. No retroactive release notes documented._
 
 **Note**: This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format. For detailed technical information about any changes, please refer to the git commit history or the linked source files.
 
-[Unreleased]: https://github.com/sethbang/venice-py/compare/v2.15.0...HEAD
+[Unreleased]: https://github.com/sethbang/venice-py/compare/v2.16.0...HEAD
+[2.16.0]: https://github.com/sethbang/venice-py/compare/v2.15.0...v2.16.0
+[2.15.0]: https://github.com/sethbang/venice-py/compare/v2.14.0...v2.15.0
+[2.14.0]: https://github.com/sethbang/venice-py/compare/v2.13.0...v2.14.0
+[2.13.0]: https://github.com/sethbang/venice-py/compare/v2.12.0...v2.13.0
 [2.12.0]: https://github.com/sethbang/venice-py/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/sethbang/venice-py/compare/v2.10.0...v2.11.0
 [2.10.0]: https://github.com/sethbang/venice-py/compare/v2.9.0...v2.10.0

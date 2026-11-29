@@ -15,7 +15,20 @@ class Web3TokenData(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    token: str = Field(..., description="The token to sign with the wallet")
+    token: str = Field(
+        ...,
+        description=(
+            "The token to send back with the signature. Each token mints one key. "
+            "A legacy token (requested without an address) is signed directly."
+        ),
+    )
+    message: str | None = Field(
+        default=None,
+        description=(
+            "The readable key-request message to sign with personal_sign, bound to "
+            "the wallet and key type in the request. Set when an address was given."
+        ),
+    )
 
 
 class Web3TokenResponse(BaseModel):

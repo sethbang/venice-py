@@ -574,11 +574,28 @@ class TestApiKeysWeb3:
         }
         mock_client.get.return_value = token_response
 
-        result = await api_keys_resource.get_web3_token()
+        with pytest.warns(FutureWarning, match="legacy token"):
+            result = await api_keys_resource.get_web3_token()
 
         assert result.success
         assert result.data.token == "web3_token_123"
-        mock_client.get.assert_called_once_with("api_keys/generate_web3_key")
+        assert result.data.message is None
+        mock_client.get.assert_called_once_with("api_keys/generate_web3_key", params=None)
+
+    @pytest.mark.asyncio
+    async def test_get_web3_token_with_address(self, api_keys_resource, mock_client):
+        """address and apiKeyType go out as query parameters; message is typed."""
+        mock_client.get.return_value = {
+            "success": True,
+            "data": {"token": "t", "message": "Venice API key request\n..."},
+        }
+
+        result = await api_keys_resource.get_web3_token(address="0xabc", apiKeyType="ADMIN")
+
+        assert result.data.message == "Venice API key request\n..."
+        mock_client.get.assert_called_once_with(
+            "api_keys/generate_web3_key", params={"address": "0xabc", "apiKeyType": "ADMIN"}
+        )
 
     @pytest.mark.asyncio
     async def test_create_web3_key_success(
