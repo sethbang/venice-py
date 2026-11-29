@@ -5,18 +5,21 @@ Venice AI SDK - Minting an API Key with a Wallet
 
 This example walks the wallet flow behind ``/api_keys/generate_web3_key``:
 
-1. ``client.api_keys.get_web3_token()`` fetches a short-lived token from Venice
-   (``{success, data: {token}}``). The token expires after 15 minutes.
-2. The wallet signs the raw token with ``personal_sign``. Here the wallet is a
+1. ``client.api_keys.get_web3_token(address=..., apiKeyType=...)`` fetches a token
+   and a readable key-request ``message`` naming the wallet and the key type
+   (``{success, data: {token, message}}``). Both expire after 15 minutes, and each
+   token mints one key.
+2. The wallet signs ``message`` with ``personal_sign``. Here the wallet is a
    throwaway one generated for this run, and the signature is verified locally.
-3. ``client.api_keys.create_web3_key()`` posts the address, signature and token.
-   Only this step can create anything, so it runs only with
+3. ``client.api_keys.create_web3_key()`` posts the address, signature, token and
+   the same key type. Only this step can create anything, so it runs only with
    ``VENICE_RUN_WEB3_MINT=1``.
 
 Venice documents that it mints a key only for a wallet holding staked VVV on Base.
 A throwaway wallet holds none, so with the opt-in set the expected answer is a 400
 saying so, and a real mint stays unshown: it needs a staked wallet, which this
-example never loads. Should a mint ever succeed, the new key belongs to the
+example never loads. Venice checks the signature before the stake, so that 400
+also shows it accepted the signature; any other refusal fails the run. Should a mint ever succeed, the new key belongs to the
 wallet's own account, which ``VENICE_API_KEY`` cannot manage, so it is requested as
 an ADMIN key with a one-day expiry and a zero USD limit, and it deletes itself
 before the script exits. That contradicts the docs, so the script then exits 1 even
@@ -56,33 +59,50 @@ MINT_OPT_IN_ENV_VAR = "VENICE_RUN_WEB3_MINT"
 EXIT_SKIPPED = 77
 
 
-def sign_token(wallet: "LocalAccount", token: str) -> str:
-    """``personal_sign`` over the raw token string, as hex."""
+KEY_TYPE = "ADMIN"  # Only an ADMIN key can delete a key on the wallet's own account.
+NO_STAKE_REFUSAL = "no staked VVV"
+
+
+def sign_text(wallet: "LocalAccount", text: str) -> str:
+    """``personal_sign`` over ``text``, as hex."""
     from eth_account.messages import encode_defunct
 
-    signed = wallet.sign_message(encode_defunct(text=token))
+    signed = wallet.sign_message(encode_defunct(text=text))
     return "0x" + signed.signature.hex().removeprefix("0x")
 
 
-def signer_of(token: str, signature: str) -> str:
-    """The address that produced ``signature`` over ``token``."""
+def signer_of(text: str, signature: str) -> str:
+    """The address that produced ``signature`` over ``text``."""
     from eth_account import Account
     from eth_account.messages import encode_defunct
 
-    return Account.recover_message(encode_defunct(text=token), signature=signature)
+    return Account.recover_message(encode_defunct(text=text), signature=signature)
 
 
-def signature_checks_out(wallet: "LocalAccount", token: str, signature: str) -> bool:
-    """Check the signature recovers to the wallet, and not when the token differs."""
-    recovered = signer_of(token, signature)
+def message_names_request(wallet: "LocalAccount", message: str) -> bool:
+    """Check the key-request message names this wallet and the requested key type."""
+    lines = message.splitlines()
+    print(f"   {lines[0] if lines else '(empty message)'}")
+    expected = {f"Wallet: {wallet.address}", f"Key type: {KEY_TYPE}"}
+    missing = sorted(expected - set(lines))
+    if missing:
+        print(f"   ❌ The message does not contain: {', '.join(missing)}")
+        return False
+    print(f"   ✅ The message names this wallet and an {KEY_TYPE} key")
+    return True
+
+
+def signature_checks_out(wallet: "LocalAccount", message: str, signature: str) -> bool:
+    """Check the signature recovers to the wallet, and not when the message differs."""
+    recovered = signer_of(message, signature)
     print(f"   Recovered signer: {recovered}")
     if recovered != wallet.address:
         print(f"   ❌ The signature recovers to {recovered}, not {wallet.address}")
         return False
-    if signer_of(token + "x", signature) == wallet.address:
-        print("   ❌ The signature also verifies for a different token")
+    if signer_of(message + "x", signature) == wallet.address:
+        print("   ❌ The signature also verifies for a different message")
         return False
-    print("   ✅ The signature matches this wallet and this token only")
+    print("   ✅ The signature matches this wallet and this message only")
     return True
 
 
@@ -104,13 +124,12 @@ async def delete_minted_key(secret: str, key_id: str) -> bool:
 async def mint_with_throwaway_wallet(
     client: VeniceClient, wallet: "LocalAccount", token: str, signature: str
 ) -> bool:
-    """Post the signed token. A throwaway wallet should be refused for having no stake."""
+    """Post the signed request. A throwaway wallet should be refused for having no stake."""
     print("\n🪙 Asking Venice to Mint a Key (opted in)")
     print("-" * 50)
 
     request = Web3CreateApiKeyRequest(
-        # Only an ADMIN key can delete a key on the wallet's own account.
-        apiKeyType="ADMIN",
+        apiKeyType=KEY_TYPE,
         address=wallet.address,
         signature=signature,
         token=token,
@@ -122,7 +141,10 @@ async def mint_with_throwaway_wallet(
     try:
         minted = await client.api_keys.create_web3_key(web3_key_request=request)
     except InvalidRequestError as e:
-        print(f"   ✅ Refused, and no key exists: {e}")
+        if NO_STAKE_REFUSAL not in str(e):
+            print(f"   ❌ Refused for another reason than the missing stake: {e}")
+            return False
+        print(f"   ✅ Signature accepted, then refused for the missing stake: {e}")
         print("   A real mint needs a wallet with staked VVV, so it stays unshown here.")
         return True
     except VeniceError as e:
@@ -154,25 +176,29 @@ async def main() -> int:
 
     # api_key="" keeps VENICE_API_KEY out of these requests.
     async with VeniceClient(api_key="", auth=auth) as client:
-        print("\n🎟️ Fetching a Token")
+        print("\n🎟️ Fetching a Token and Key-Request Message")
         print("-" * 50)
+        print(f"   Throwaway wallet: {wallet.address}")
         try:
-            response = await client.api_keys.get_web3_token()
+            response = await client.api_keys.get_web3_token(
+                address=wallet.address, apiKeyType=KEY_TYPE
+            )
         except VeniceError as e:
             print(f"❌ get_web3_token() failed: {type(e).__name__}: {e}")
             return 1
-        token = response.data.token
+        token, message = response.data.token, response.data.message
         print(f"   success: {response.success}")
         print(f"   token:   {len(token)} characters, {token.count('.') + 1} dot-separated parts")
-        if not response.success or token.count(".") != 2:
-            print("   ❌ Expected success=True and a three-part JWT")
+        if not response.success or token.count(".") != 2 or not message:
+            print("   ❌ Expected success=True, a three-part JWT and a message")
+            return 1
+        if not message_names_request(wallet, message):
             return 1
 
-        print("\n✍️ Signing It Locally")
+        print("\n✍️ Signing the Message Locally")
         print("-" * 50)
-        print(f"   Throwaway wallet: {wallet.address}")
-        signature = sign_token(wallet, token)
-        if not signature_checks_out(wallet, token, signature):
+        signature = sign_text(wallet, message)
+        if not signature_checks_out(wallet, message, signature):
             return 1
 
         if os.environ.get(MINT_OPT_IN_ENV_VAR) != "1":
@@ -182,8 +208,8 @@ async def main() -> int:
 
     print("\n✨ Web3 key flow completed.")
     print("\n💡 Key concepts demonstrated:")
-    print("   - Fetching the short-lived token with get_web3_token()")
-    print("   - Signing the raw token with personal_sign and verifying the signer")
+    print("   - Fetching a token and key-request message with get_web3_token(address=...)")
+    print("   - Signing the message with personal_sign and verifying the signer")
     print("   - create_web3_key() needs a wallet with staked VVV on Base")
     return 0
 

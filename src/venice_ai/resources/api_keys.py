@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from .._pagination import DEFAULT_PAGE_SIZE, Paginator, _PageResult
 from .._resource import APIResource
+from ..core.config._deprecation import warn_user
 from ..exceptions import APIResponseProcessingError
 from ..types.api import (
     ApiKey,
@@ -498,27 +499,82 @@ class ApiKeys(APIResource["VeniceClient"]):
         response = await self._client.get(f"api_keys/{api_key_id}", cast_to=ApiKeyDetailsResponse)
         return response.data
 
-    async def get_web3_token(self) -> Web3TokenResponse:
+    async def get_web3_token(
+        self,
+        *,
+        address: str | None = None,
+        apiKeyType: Literal["INFERENCE", "ADMIN"] | None = None,
+    ) -> Web3TokenResponse:
         """
-        Retrieve a temporary token for Web3 API key generation.
+        Request a token and a key-request message for minting a key with a wallet.
 
-        Generates a time-limited authentication token required for creating API keys
-        through Web3 blockchain authentication. This token must be used in the
-        subsequent Web3 key creation request.
+        Wraps ``GET /api/v1/api_keys/generate_web3_key``, the first step of
+        creating an API key from a wallet that holds staked VVV on Base. Pass the
+        wallet's ``address`` and the key type you will request. Venice then returns
+        a readable ``message`` naming that wallet and key type. Sign ``message``
+        with ``personal_sign`` and send the signature, the ``token``, the same
+        ``address`` and the same ``apiKeyType`` to :meth:`create_web3_key`.
+
+        Args:
+            address: The wallet that will sign, as a 0x-prefixed EVM address.
+                Without it Venice returns a legacy token, which can only create
+                INFERENCE keys and stops being accepted on 2026-12-26.
+            apiKeyType: The key type the wallet authorizes, ``"INFERENCE"`` (the
+                server default) or ``"ADMIN"``. ``"ADMIN"`` requires ``address``.
+                Send the same value to :meth:`create_web3_key`.
 
         Returns:
-            Response containing the temporary token and any associated metadata
-            required for Web3 authentication.
+            :class:`Web3TokenResponse`. ``data.token`` is always set;
+            ``data.message`` is set when ``address`` was given. The token and
+            message expire after 15 minutes, and each token mints one key.
 
         Raises:
-            APIError: If token generation fails or service is unavailable.
+            ValueError: If ``apiKeyType="ADMIN"`` is given without ``address``.
+                No request is sent.
+            InvalidRequestError: If Venice rejects ``address`` or ``apiKeyType``.
+            APIError: If the request fails or returns an error response.
             APIConnectionError: If unable to connect to the API.
 
-        Note:
-            The returned token has a limited lifespan and should be used immediately
-            in the Web3 key creation process.
+        Warns:
+            FutureWarning: When ``address`` is omitted, because the legacy
+                token Venice returns then stops working on 2026-12-26.
+
+        Example:
+            .. code-block:: python
+
+                from eth_account.messages import encode_defunct
+
+                token = await client.api_keys.get_web3_token(
+                    address=wallet.address, apiKeyType="INFERENCE"
+                )
+                signed = wallet.sign_message(encode_defunct(text=token.data.message))
+                key = await client.api_keys.create_web3_key(
+                    web3_key_request=Web3CreateApiKeyRequest(
+                        apiKeyType="INFERENCE",
+                        address=wallet.address,
+                        signature="0x" + signed.signature.hex().removeprefix("0x"),
+                        token=token.data.token,
+                    )
+                )
         """
-        response = await self._client.get("api_keys/generate_web3_key")
+        if address is None:
+            if apiKeyType == "ADMIN":
+                raise ValueError(
+                    'apiKeyType="ADMIN" requires address: Venice creates ADMIN keys only '
+                    "from a key-request message bound to a wallet"
+                )
+            warn_user(
+                "get_web3_token() without address returns a legacy token that Venice "
+                "stops accepting on 2026-12-26. Pass address=<wallet> and sign the "
+                "returned message instead of the token.",
+                FutureWarning,
+            )
+        params: dict[str, str] = {}
+        if address is not None:
+            params["address"] = address
+        if apiKeyType is not None:
+            params["apiKeyType"] = apiKeyType
+        response = await self._client.get("api_keys/generate_web3_key", params=params or None)
         return Web3TokenResponse.model_validate(response)
 
     async def create_web3_key(
@@ -532,10 +588,13 @@ class ApiKeys(APIResource["VeniceClient"]):
 
         Args:
             web3_key_request: Web3 authentication request containing:
-                - apiKeyType: API key type (``"INFERENCE"`` or ``"ADMIN"``)
-                - address: Wallet address for authentication
-                - signature: Signed token for verification
-                - token: Token from get_web3_token()
+                - apiKeyType: API key type (``"INFERENCE"`` or ``"ADMIN"``), the
+                  same type passed to get_web3_token()
+                - address: The wallet address passed to get_web3_token()
+                - signature: The ``personal_sign`` signature of the ``message``
+                  get_web3_token() returned (of the token itself for a legacy
+                  token requested without ``address``)
+                - token: Token from get_web3_token(); each token mints one key
                 - description (optional): API key description
                 - consumptionLimit (optional): Spending limits
                 - limitPeriod (optional): Consumption-limit reset period
@@ -552,8 +611,9 @@ class ApiKeys(APIResource["VeniceClient"]):
             APIConnectionError: If unable to connect to the API.
 
         Note:
-            Requires a valid Web3 token from get_web3_token() and proper signature
-            verification against the specified blockchain network.
+            Venice mints a key only for a wallet holding staked VVV on Base. A
+            legacy token (requested without ``address``) can only create
+            INFERENCE keys, and Venice stops accepting it on 2026-12-26.
         """
         data = self._serialize_request(web3_key_request)
 
