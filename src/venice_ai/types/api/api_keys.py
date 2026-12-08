@@ -39,6 +39,14 @@ than failing the whole key listing.
 """
 
 
+_SAFE_MODE_RESPONSE_DESCRIPTION = (
+    "Whether image requests made with this key blur images classified as adult "
+    "content by default; an image request that sends ``safe_mode`` overrides it. "
+    "Keys created before the setting existed report ``True``. ``None`` when the "
+    "response carried no value."
+)
+
+
 _IP_ALLOWLIST_RESPONSE_DESCRIPTION = (
     "IPv4 or IPv6 addresses and CIDR subnets allowed to use this key, in "
     "canonical CIDR notation: a single address sent as ``11.22.33.44`` comes "
@@ -161,6 +169,7 @@ class ApiKey(BaseModel):
     ipAllowlist: list[str] | None = Field(
         default=None, description=_IP_ALLOWLIST_RESPONSE_DESCRIPTION
     )
+    safeMode: bool | None = Field(default=None, description=_SAFE_MODE_RESPONSE_DESCRIPTION)
     usage: ApiKeyUsage | None = Field(default=None, description="Usage statistics")
     currentPeriodUsage: CurrentPeriodUsage | None = Field(
         default=None, description="Usage accrued in the current limit period"
@@ -198,6 +207,7 @@ class CreatedApiKey(BaseModel):
     ipAllowlist: list[str] | None = Field(
         default=None, description=_IP_ALLOWLIST_RESPONSE_DESCRIPTION
     )
+    safeMode: bool | None = Field(default=None, description=_SAFE_MODE_RESPONSE_DESCRIPTION)
 
 
 class CreateApiKeyResponse(BaseModel):

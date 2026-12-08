@@ -37,6 +37,7 @@ from .metrics import CacheStats, SchedulerMetrics, TimingInfo, UsageInfo
 # ---------------------------------------------------------------------------
 from .common import (
     KNOWN_WEB_SEARCH_MODES,
+    KNOWN_WEB_SEARCH_PROVIDERS,
     AudioContent,
     Balances,
     ConsumptionLimit,
@@ -117,6 +118,7 @@ __all__ = [
     "VeniceParameters",
     "VeniceParametersResponse",
     "KNOWN_WEB_SEARCH_MODES",
+    "KNOWN_WEB_SEARCH_PROVIDERS",
     # From common module — Stream options
     "StreamOptions",
     # From common module — Generic responses

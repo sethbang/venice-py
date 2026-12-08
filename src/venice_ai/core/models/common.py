@@ -535,6 +535,16 @@ class VeniceParameters(VeniceBaseModel):
         default=None,
         description="Enable X (Twitter) search to augment responses with real-time posts",
     )
+    web_search_provider: Literal["brave", "exa"] | None = Field(
+        default=None,
+        description=(
+            "Search provider used whenever web search runs for this request: "
+            "``exa`` (Exa) or ``brave`` (Brave Search), both with Zero Data "
+            "Retention. Omit to let Venice choose; it defaults to ``exa`` but may "
+            "fall back to ``brave``, for example when Exa is unavailable. An "
+            "explicit ``exa`` never falls back."
+        ),
+    )
 
     def to_wire(self) -> dict[str, Any]:
         """Return the fields sent to the API: only those the caller set.
@@ -554,6 +564,15 @@ KNOWN_WEB_SEARCH_MODES: Final[tuple[str, ...]] = ("auto", "off", "on")
 The response field is a plain ``str`` so a mode Venice adds later is preserved
 rather than failing the whole chat completion parse. The request-side
 :attr:`VeniceParameters.enable_web_search` stays a closed ``Literal``.
+"""
+
+
+KNOWN_WEB_SEARCH_PROVIDERS: Final[tuple[str, ...]] = ("brave", "exa")
+""":attr:`VeniceParametersResponse.web_search_provider` values this SDK release knows about.
+
+The response field is a plain ``str`` so a provider Venice adds later is
+preserved rather than failing the whole chat completion parse. The request-side
+:attr:`VeniceParameters.web_search_provider` stays a closed ``Literal``.
 """
 
 
@@ -591,6 +610,13 @@ class VeniceParametersResponse(VeniceBaseModel):
     )
     enable_x_search: bool = Field(
         default=False, description="Whether X (Twitter) search was enabled"
+    )
+    web_search_provider: str | None = Field(
+        default=None,
+        description=(
+            "Web search provider the request selected. ``None`` when the request "
+            "left the choice to Venice. Known values are in KNOWN_WEB_SEARCH_PROVIDERS."
+        ),
     )
 
 
@@ -754,6 +780,7 @@ __all__ = [
     "VeniceParameters",
     "VeniceParametersResponse",
     "KNOWN_WEB_SEARCH_MODES",
+    "KNOWN_WEB_SEARCH_PROVIDERS",
     # Stream options
     "StreamOptions",
     # Generic responses

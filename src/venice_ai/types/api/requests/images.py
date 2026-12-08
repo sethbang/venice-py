@@ -89,7 +89,14 @@ class ImageGenerationRequest(BaseModel):
     return_binary: bool | None = Field(
         default=False, description="Return binary data instead of base64"
     )
-    safe_mode: bool | None = Field(default=True, description="Blur adult content")
+    safe_mode: bool | None = Field(
+        default=None,
+        description=(
+            "Blur images classified as having adult content. When omitted, "
+            "the API key's ``safeMode`` setting decides (``False``, unblurred, "
+            "for new keys)."
+        ),
+    )
     hide_watermark: bool | None = Field(default=False, description="Hide Venice watermark")
     embed_exif_metadata: bool | None = Field(
         default=False, description="Embed generation info in EXIF"
@@ -224,7 +231,11 @@ class SimpleImageGenerationRequest(BaseModel):
         ),
     )
     moderation: Literal["low", "auto"] | None = Field(
-        default="auto", description="Moderation level (auto = safe mode on)"
+        default="auto",
+        description=(
+            "Moderation level. ``low`` returns unblurred output; ``auto`` follows "
+            "the API key's ``safeMode`` setting."
+        ),
     )
     output_compression: int | None = Field(
         default=100, ge=0, le=100, description="Compression level (compatibility only)"
@@ -303,8 +314,9 @@ class ImageEditRequest(BaseModel):
     safe_mode: bool | None = Field(
         default=None,
         description=(
-            "Blur images classified as having adult content. Defaults to true "
-            "server-side when omitted; pass ``False`` to disable."
+            "Blur images classified as having adult content. When omitted, "
+            "the API key's ``safeMode`` setting decides (``False``, unblurred, "
+            "for new keys)."
         ),
     )
     resolution: str | None = Field(
@@ -382,7 +394,7 @@ class ImageMultiEditRequest(BaseModel):
     model: the catalog's ``model_spec.constraints.maxInputImages``, or 3 when
     absent (1 when ``combineImages`` is false). It is not checked here; the API
     rejects too many inputs. ``modelId`` selects the edit model. ``safe_mode``
-    blurs adult outputs (server default ``True``).
+    blurs adult outputs; when omitted, the API key's ``safeMode`` setting decides.
     """
 
     prompt: str = Field(
@@ -407,8 +419,9 @@ class ImageMultiEditRequest(BaseModel):
     safe_mode: bool | None = Field(
         default=None,
         description=(
-            "Blur images classified as having adult content. Defaults to true "
-            "server-side; pass ``False`` to disable."
+            "Blur images classified as having adult content. When omitted, "
+            "the API key's ``safeMode`` setting decides (``False``, unblurred, "
+            "for new keys)."
         ),
     )
     resolution: str | None = Field(

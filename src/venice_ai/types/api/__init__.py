@@ -95,6 +95,7 @@ from .characters import (
 from .chat import (
     KNOWN_FINISH_REASONS,
     KNOWN_WEB_SEARCH_MODES,
+    KNOWN_WEB_SEARCH_PROVIDERS,
     ChatChoice,
     ChatChoiceLogprobs,
     ChatCompletionResponse,
@@ -469,6 +470,7 @@ __all__ = [
     "KNOWN_RESPONSE_TOOL_SEARCH_EXECUTIONS",
     "KNOWN_USAGE_CURRENCIES",
     "KNOWN_WEB_SEARCH_MODES",
+    "KNOWN_WEB_SEARCH_PROVIDERS",
     "ChoiceAnswer",
     "DecisionAnswer",
     "DecisionResponse",

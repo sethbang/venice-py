@@ -418,7 +418,7 @@ venice-py image edit <INPUT_FILE> --prompt <INSTRUCTION> [OPTIONS]
 | `--aspect-ratio` | | — | Aspect ratio for the output (e.g. `1:1`, `16:9`) |
 | `--resolution` | | — | Resolution tier: `1K`, `2K`, `4K` |
 | `--output-format` | | resolution-inferred | Output format sent to the API: `jpeg`, `png`, `webp` |
-| `--safe-mode / --no-safe-mode` | | — | Blur adult content (server default on) |
+| `--safe-mode / --no-safe-mode` | | — | Blur adult content (when omitted, the API key's `safeMode` setting decides) |
 | `--open` | | `false` | Open image after saving |
 
 > `--output-format` is sent to the API and sets the real encoding; `--format` only hints the saved filename extension. When both are given, `--output-format` wins for the extension too.
@@ -1340,6 +1340,7 @@ venice-py api-keys create --name <NAME> [OPTIONS]
 | `--limit-period` | — | Period over which the consumption limit resets: `EPOCH`, `MONTH`, `LIFETIME` |
 | `--expiry` | — | Expiration date (ISO 8601, e.g. `2026-12-31` or `2026-12-31T23:59:00Z`) |
 | `--ip-allow` | — | Restrict the key to this IPv4/IPv6 address or CIDR subnet; repeat for several (max 100). Requests from other addresses fail with 403 (`ApiKeyIpRestrictedError`) |
+| `--safe-mode` / `--no-safe-mode` | server default (off for new keys) | Whether the key's image requests blur adult content by default. An image request that sets `safe_mode` overrides it. Cannot be changed after the key is created |
 | `--json` | `false` | Output as JSON |
 
 ```bash
@@ -1348,6 +1349,7 @@ venice-py api-keys create --name "Admin" --type ADMIN
 venice-py api-keys create --name "Capped" --limit-usd 50 --limit-period MONTH
 venice-py api-keys create --name "Expiring" --expiry 2026-12-31
 venice-py api-keys create --name "Office" --ip-allow 11.22.33.0/24
+venice-py api-keys create --name "Kids App" --safe-mode
 venice-py api-keys create --name "CI/CD Pipeline" --json
 ```
 
