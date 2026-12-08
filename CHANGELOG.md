@@ -17,6 +17,7 @@ Venice now decides image blurring per API key. An image request that leaves `saf
 
 ### Changed
 
+- **The `e2ee` and `e2ee-verify` extras accept `cryptography` 51** (`>=46.0.0,<52.0.0`). The ECDH, HKDF and AES-GCM primitives the TEE code uses are unchanged in 51.
 - **`ImageGenerationRequest.safe_mode` defaults to `None`, not `True`.** A request built directly from the model no longer sends `safe_mode: true`, which would override the key's `safeMode`. `client.image.create()` and `submit()` already left it out when not given, so their requests are unchanged.
 - **Image `safe_mode` docs** for `create()`, `edit()`, `multi_edit()`, their request models, the `moderation` field and the CLI guide now say that an omitted value follows the key's `safeMode` setting.
 
