@@ -199,6 +199,17 @@ def _build_consumption_limit(limit_usd, limit_diem, limit_vcu) -> "ConsumptionLi
         "several (max 100). Without it, the key works from any IP address."
     ),
 )
+@click.option(
+    "--safe-mode/--no-safe-mode",
+    "safe_mode",
+    default=None,
+    help=(
+        "Whether the key's image requests blur adult content by default. An "
+        "image request that sets safe_mode overrides it. Without either flag, "
+        "the server default applies (unblurred for new keys). Cannot be changed "
+        "after the key is created."
+    ),
+)
 @click.option("--json", "output_json", is_flag=True, help="Output as JSON for scripting")
 @click.pass_context
 def create_key(
@@ -212,6 +223,7 @@ def create_key(
     model_privacy,
     expiry,
     ip_allow,
+    safe_mode,
     output_json,
 ):
     """Create a new API key.
@@ -230,6 +242,8 @@ def create_key(
 
       venice-py api-keys create --name "Office" --ip-allow 11.22.33.0/24 --ip-allow 2a00:1::/48
 
+      venice-py api-keys create --name "Kids App" --safe-mode
+
       venice-py api-keys create --name "My App" --json
     """
     asyncio.run(
@@ -244,6 +258,7 @@ def create_key(
             model_privacy=model_privacy,
             expiry=expiry,
             ip_allowlist=list(ip_allow) or None,
+            safe_mode=safe_mode,
             output_json=output_json,
         )
     )
@@ -261,6 +276,7 @@ async def _create_key_async(
     model_privacy=None,
     expiry=None,
     ip_allowlist=None,
+    safe_mode=None,
     output_json=False,
 ):
     from venice_ai import VeniceClient
@@ -280,6 +296,7 @@ async def _create_key_async(
         modelPrivacy=model_privacy,
         expiresAt=expiry,
         ipAllowlist=ip_allowlist,
+        safeMode=safe_mode,
     )
 
     async with VeniceClient(**get_client_kwargs()) as client:
@@ -294,6 +311,9 @@ async def _create_key_async(
     ip_allowlist_out = getattr(new_key, "ipAllowlist", None)
     if not isinstance(ip_allowlist_out, list):
         ip_allowlist_out = None
+    safe_mode_out = getattr(new_key, "safeMode", None)
+    if not isinstance(safe_mode_out, bool):
+        safe_mode_out = None
 
     if output_json:
         data = {
@@ -302,6 +322,7 @@ async def _create_key_async(
             "apiKeyType": api_key_type,
             "createdAt": str(created_at) if created_at else None,
             "ipAllowlist": ip_allowlist_out,
+            "safeMode": safe_mode_out,
             "apiKey": secret_key,
         }
         click.echo(json.dumps(data, indent=2, default=str))
@@ -316,6 +337,8 @@ async def _create_key_async(
             click.echo(f"Created:     {created_at}")
         if ip_allowlist_out:
             click.echo(f"IP allow:    {', '.join(ip_allowlist_out)}")
+        if safe_mode_out is not None:
+            click.echo(f"Safe mode:   {'on' if safe_mode_out else 'off'}")
         if secret_key:
             click.echo("")
             click.echo("WARNING: Save this key now — it will NOT be shown again!")
@@ -337,6 +360,9 @@ async def _create_key_async(
         if ip_allowlist_out:
             lines.append("IP allow:    ", style="bold")
             lines.append(f"{', '.join(ip_allowlist_out)}\n")
+        if safe_mode_out is not None:
+            lines.append("Safe mode:   ", style="bold")
+            lines.append(f"{'on' if safe_mode_out else 'off'}\n")
 
         if secret_key:
             lines.append("\n")

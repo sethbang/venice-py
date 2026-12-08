@@ -643,6 +643,15 @@ class TestModelCreationAndSerialization:
         assert dumped.get("enable_e2ee") is True
         assert dumped.get("enable_x_search") is True
 
+    def test_venice_parameters_web_search_provider(self):
+        """Sent only when set; an unknown provider fails before the request."""
+        assert "web_search_provider" not in VeniceParameters().to_wire()
+        assert VeniceParameters(web_search_provider="brave").to_wire() == {
+            "web_search_provider": "brave"
+        }
+        with pytest.raises(ValidationError):
+            VeniceParameters(web_search_provider="google")  # type: ignore[arg-type]
+
     def test_venice_parameters_enable_e2ee_construction_does_not_warn(self):
         """The E2EE warning moved out of the model.
 

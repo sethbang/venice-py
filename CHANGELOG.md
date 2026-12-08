@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Venice now decides image blurring per API key. An image request that leaves `safe_mode` unset follows the key's new `safeMode` setting, and keys created from now on default to **unblurred**. See **Added**, **Changed** and **Upgrading**.
+
+### Added
+
+- **`safeMode` on `CreateApiKeyRequest` and `Web3CreateApiKeyRequest`.** It sets whether the key's image requests blur adult content by default. It can only be set when the key is created, so `UpdateApiKeyRequest` rejects it. Omit it to get the server default, which is `False` for new keys. `ApiKey` and `CreatedApiKey` expose it as `safeMode`.
+- **`venice-py api-keys create --safe-mode/--no-safe-mode`.** Without either flag the server default applies. The created key's setting is shown in the output.
+- **`web_search_provider` on `VeniceParameters`** (`"brave"` or `"exa"`) chooses the search provider whenever web search runs. Left unset, Venice uses Exa but may fall back to Brave; an explicit `"exa"` never falls back. `VeniceParametersResponse.web_search_provider` reports the request's choice as a plain `str`, with known values in `KNOWN_WEB_SEARCH_PROVIDERS`.
+
+### Changed
+
+- **`ImageGenerationRequest.safe_mode` defaults to `None`, not `True`.** A request built directly from the model no longer sends `safe_mode: true`, which would override the key's `safeMode`. `client.image.create()` and `submit()` already left it out when not given, so their requests are unchanged.
+- **Image `safe_mode` docs** for `create()`, `edit()`, `multi_edit()`, their request models, the `moderation` field and the CLI guide now say that an omitted value follows the key's `safeMode` setting.
+
+### Upgrading
+
+- **Set `safe_mode=True` explicitly if you rely on blurring.** Requests that omit it now follow the key's `safeMode`, which is `False` for keys created from now on. Keys created before the setting existed keep blurring. Alternatively, create keys with `safeMode=True`.
+
 ## [2.16.0] - 2026-11-29
 
 Wallet-minted API keys move to Venice's key-request message. Venice stops accepting the legacy web3 token on 2026-12-26, so update any code that calls `api_keys.get_web3_token()` without `address`. See **Added**, **Changed** and **Upgrading**.

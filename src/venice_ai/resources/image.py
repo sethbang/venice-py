@@ -478,7 +478,9 @@ class Image(APIResource["VeniceClient"]):
         :type transparent_background: Optional[bool]
         :param return_binary: Optional. If ``True``, return raw image bytes instead of JSON response with base64 data.
         :type return_binary: Optional[bool]
-        :param safe_mode: Optional. If ``True``, enable content filtering for safer outputs.
+        :param safe_mode: Optional. ``True`` blurs images classified as adult
+            content, ``False`` returns them unblurred. Omit to let the API key's
+            ``safeMode`` setting decide (unblurred for new keys).
         :type safe_mode: Optional[bool]
         :param seed: Optional. Random seed for reproducible image generation results.
         :type seed: Optional[int]
@@ -846,9 +848,10 @@ class Image(APIResource["VeniceClient"]):
             ``"16:9"``), or ``"auto"`` for the supported ratio closest to the input
             image. Omit to use the model's default; supported values vary by model.
         :type aspect_ratio: Optional[str]
-        :param safe_mode: Optional. When ``True`` (the server-side default) the
-            API blurs images classified as adult content. Pass ``False`` to
-            disable blurring on adult-capable models.
+        :param safe_mode: Optional. ``True`` blurs images classified as adult
+            content, ``False`` disables blurring on adult-capable models. Omit
+            to let the API key's ``safeMode`` setting decide (unblurred for new
+            keys).
         :type safe_mode: Optional[bool]
         :param resolution: Optional. Resolution tier for the output image.
             Supported values: ``"1K"``, ``"2K"``, ``"4K"``; defaults to
@@ -1173,8 +1176,9 @@ class Image(APIResource["VeniceClient"]):
         :param images: Every input as a sequence, base image first, in place of
             ``image``, ``image_2`` and ``image_3``.
         :type images: Optional[Sequence[Union[str, bytes, BinaryIO, Path]]]
-        :param safe_mode: When ``True`` (server default) blur adult content.
-            Pass ``False`` to disable.
+        :param safe_mode: ``True`` blurs adult content, ``False`` disables
+            blurring. Omit to let the API key's ``safeMode`` setting decide
+            (unblurred for new keys).
         :type safe_mode: Optional[bool]
         :param resolution: Optional. Resolution tier for the output image.
             Supported values: ``"1K"``, ``"2K"``, ``"4K"``; defaults to

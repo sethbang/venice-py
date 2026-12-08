@@ -560,8 +560,8 @@ class TestEditMaskAndModel:
 
     @pytest.mark.asyncio
     async def test_edit_safe_mode_omitted_when_none(self, image_resource):
-        """Default (None) leaves safe_mode out so the server default (True)
-        applies — keeps request bodies byte-identical to pre-fix cassettes."""
+        """Default (None) leaves safe_mode out so the API key's ``safeMode``
+        setting applies, and request bodies match the recorded cassettes."""
         mock_client = AsyncMock()
         mock_client._request = AsyncMock(return_value=b"default-blur")
         image_resource._client = mock_client

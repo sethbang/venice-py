@@ -22,6 +22,14 @@ _IP_ALLOWLIST_DESCRIPTION = (
 
 _IpAllowlistEntry = Annotated[str, StringConstraints(max_length=64)]
 
+_SAFE_MODE_DESCRIPTION = (
+    "Whether image requests made with this key blur images classified as adult "
+    "content by default. An image request that sends ``safe_mode`` (or "
+    '``moderation="low"`` on /images/generations) overrides it. Omit to get the '
+    "server default, which is ``False`` (unblurred) for new keys. It can only be "
+    "set when the key is created."
+)
+
 
 class CreateApiKeyRequest(BaseModel):
     """Create API key request"""
@@ -44,6 +52,7 @@ class CreateApiKeyRequest(BaseModel):
     ipAllowlist: list[_IpAllowlistEntry] | None = Field(
         default=None, max_length=100, description=_IP_ALLOWLIST_DESCRIPTION
     )
+    safeMode: bool | None = Field(default=None, description=_SAFE_MODE_DESCRIPTION)
 
     model_config = ConfigDict(extra="forbid")
 
@@ -141,6 +150,7 @@ class Web3CreateApiKeyRequest(BaseModel):
     ipAllowlist: list[_IpAllowlistEntry] | None = Field(
         default=None, max_length=100, description=_IP_ALLOWLIST_DESCRIPTION
     )
+    safeMode: bool | None = Field(default=None, description=_SAFE_MODE_DESCRIPTION)
 
     model_config = ConfigDict(extra="forbid")
 

@@ -23,6 +23,7 @@ from pydantic import (
 
 from ...core.models.common import (
     KNOWN_WEB_SEARCH_MODES,
+    KNOWN_WEB_SEARCH_PROVIDERS,
     ImageContent,
     ImageUrl,
     TextContent,
@@ -855,6 +856,7 @@ __all__ = [
     "WebSearchCitation",
     "VeniceParametersResponse",
     "KNOWN_WEB_SEARCH_MODES",
+    "KNOWN_WEB_SEARCH_PROVIDERS",
     "ChatCompletionResponse",
     "ParsedChatCompletion",
     "ToolLoopResult",

@@ -29,6 +29,7 @@ from venice_ai.types import (
     KNOWN_CONSUMPTION_CURRENCIES,
     KNOWN_USAGE_CURRENCIES,
     KNOWN_WEB_SEARCH_MODES,
+    KNOWN_WEB_SEARCH_PROVIDERS,
 )
 from venice_ai.types.api import (
     ApiKey,
@@ -94,6 +95,13 @@ CASES: list[tuple[type[BaseModel], dict[str, Any], str, str, tuple[str, ...]]] =
         "enable_web_search",
         "enable_web_search",
         KNOWN_WEB_SEARCH_MODES,
+    ),
+    (
+        VeniceParametersResponse,
+        _VENICE_PARAMETERS,
+        "web_search_provider",
+        "web_search_provider",
+        KNOWN_WEB_SEARCH_PROVIDERS,
     ),
     (
         ChatCompletionChunkChoiceDelta,

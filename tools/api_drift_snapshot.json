@@ -43,6 +43,7 @@
             "data[].lastUsedAt",
             "data[].limitPeriod",
             "data[].modelPrivacy",
+            "data[].safeMode",
             "data[].usage",
             "data[].usage.trailingSevenDays",
             "data[].usage.trailingSevenDays.diem",
@@ -151,6 +152,7 @@
             "data.lastUsedAt",
             "data.limitPeriod",
             "data.modelPrivacy",
+            "data.safeMode",
             "data.usage",
             "data.usage.trailingSevenDays",
             "data.usage.trailingSevenDays.diem",
@@ -799,7 +801,8 @@
         "body.expiresAt",
         "body.ipAllowlist",
         "body.limitPeriod",
-        "body.modelPrivacy"
+        "body.modelPrivacy",
+        "body.safeMode"
       ],
       "request_content_types": [
         "application/json"
@@ -823,6 +826,7 @@
             "data.ipAllowlist",
             "data.limitPeriod",
             "data.modelPrivacy",
+            "data.safeMode",
             "success"
           ]
         }
@@ -841,6 +845,7 @@
         "body.ipAllowlist",
         "body.limitPeriod",
         "body.modelPrivacy",
+        "body.safeMode",
         "body.signature",
         "body.token"
       ],
@@ -866,6 +871,7 @@
             "data.ipAllowlist",
             "data.limitPeriod",
             "data.modelPrivacy",
+            "data.safeMode",
             "success"
           ]
         }
@@ -1311,6 +1317,7 @@
         "body.venice_parameters.include_venice_system_prompt",
         "body.venice_parameters.return_search_results_as_documents",
         "body.venice_parameters.strip_thinking_response",
+        "body.venice_parameters.web_search_provider",
         "body.verbosity",
         "header.Accept-Encoding"
       ],
@@ -1396,7 +1403,8 @@
             "venice_parameters.web_search_citations[].content",
             "venice_parameters.web_search_citations[].date",
             "venice_parameters.web_search_citations[].title",
-            "venice_parameters.web_search_citations[].url"
+            "venice_parameters.web_search_citations[].url",
+            "venice_parameters.web_search_provider"
           ]
         }
       }
@@ -2484,6 +2492,10 @@
       "\"off\"",
       "\"on\""
     ],
+    "POST /chat/completions response.200.venice_parameters.web_search_provider": [
+      "\"brave\"",
+      "\"exa\""
+    ],
     "POST /crypto/rpc/{network} body.jsonrpc": [
       "\"2.0\""
     ],
@@ -2504,6 +2516,8 @@
     "POST /image/edit body.modelId": [
       "\"firered-image-edit\"",
       "\"flux-2-max-edit\"",
+      "\"flux-3-1-image-edit\"",
+      "\"flux-3-1-image-fast-edit\"",
       "\"flux-3-image-edit\"",
       "\"gpt-image-1-5-edit\"",
       "\"gpt-image-2-5-flare-edit\"",
@@ -2543,6 +2557,8 @@
     "POST /image/multi-edit body.modelId": [
       "\"firered-image-edit\"",
       "\"flux-2-max-edit\"",
+      "\"flux-3-1-image-edit\"",
+      "\"flux-3-1-image-fast-edit\"",
       "\"flux-3-image-edit\"",
       "\"gpt-image-1-5-edit\"",
       "\"gpt-image-2-5-flare-edit\"",
@@ -2768,6 +2784,10 @@
       "\"auto\"",
       "\"off\"",
       "\"on\""
+    ],
+    "schemas/ChatCompletionRequest.venice_parameters.web_search_provider": [
+      "\"brave\"",
+      "\"exa\""
     ],
     "schemas/ChatCompletionRequest.verbosity": [
       "\"auto\"",
@@ -3014,7 +3034,22 @@
       "\"29s\"",
       "\"2s\"",
       "\"30s\"",
+      "\"31s\"",
+      "\"32s\"",
+      "\"33s\"",
+      "\"34s\"",
+      "\"35s\"",
+      "\"36s\"",
+      "\"37s\"",
+      "\"38s\"",
+      "\"39s\"",
       "\"3s\"",
+      "\"40s\"",
+      "\"41s\"",
+      "\"42s\"",
+      "\"43s\"",
+      "\"44s\"",
+      "\"45s\"",
       "\"4s\"",
       "\"5s\"",
       "\"6s\"",
@@ -3113,7 +3148,22 @@
       "\"29s\"",
       "\"2s\"",
       "\"30s\"",
+      "\"31s\"",
+      "\"32s\"",
+      "\"33s\"",
+      "\"34s\"",
+      "\"35s\"",
+      "\"36s\"",
+      "\"37s\"",
+      "\"38s\"",
+      "\"39s\"",
       "\"3s\"",
+      "\"40s\"",
+      "\"41s\"",
+      "\"42s\"",
+      "\"43s\"",
+      "\"44s\"",
+      "\"45s\"",
       "\"4s\"",
       "\"5s\"",
       "\"6s\"",

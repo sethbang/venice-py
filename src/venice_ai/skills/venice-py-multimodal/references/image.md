@@ -26,7 +26,7 @@ response = await client.image.create(
     quality=None,                            # "low"|"medium"|"high"|None — quality-aware models (GPT Image 2)
     transparent_background=None,             # bool | None — alpha background; png/webp only, capable models only
     return_binary=False,                     # bool — True returns raw bytes instead of response
-    safe_mode=None,                          # bool | None
+    safe_mode=None,                          # bool | None — None lets the API key's safeMode decide
     seed=None,                               # int | None — for reproducibility
     steps=None,                              # int | None — diffusion steps
 )
@@ -102,7 +102,7 @@ edited = await client.image.edit(
     model="...",                             # str | None — a specific edit-capable model, or None for the API default
     image=open("input.png", "rb"),           # str | bytes | BinaryIO | Path
     aspect_ratio=None,                       # "1:1"/"16:9"/... — model-dependent
-    safe_mode=None,                          # bool | None — None uses the server default
+    safe_mode=None,                          # bool | None — None lets the API key's safeMode decide
     resolution=None,                         # "1K"/"2K"/"4K" — resolution-priced models only
     transparent_background=None,             # bool | None — alpha background; capable models only
     timeout=None,                            # float seconds | aiohttp.ClientTimeout — raise for big edits

@@ -293,6 +293,10 @@ class ApiKeys(APIResource["VeniceClient"]):
                   addresses and CIDR subnets allowed to use the key (max 100).
                   Requests from any other source IP are rejected with
                   :class:`~venice_ai.exceptions.ApiKeyIpRestrictedError`.
+                - safeMode: Optional. Whether the key's image requests blur
+                  adult content by default (a request's own ``safe_mode``
+                  overrides it). New keys default to ``False``. It cannot be
+                  changed after the key is created.
 
         Returns:
             Complete API key object including the secret key value, metadata,
@@ -602,6 +606,8 @@ class ApiKeys(APIResource["VeniceClient"]):
                 - expiresAt (optional): Expiration date
                 - ipAllowlist (optional): IPv4/IPv6 addresses and CIDR subnets
                   allowed to use the key
+                - safeMode (optional): Whether the key's image requests blur
+                  adult content by default; fixed once the key is created
 
         Returns:
             Response containing the newly created API key and associated metadata.

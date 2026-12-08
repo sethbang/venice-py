@@ -201,9 +201,10 @@ async def model_selection(client: VeniceClient) -> bool:
 async def disable_safe_mode(client: VeniceClient, base: bytes, written: list[Path]) -> bool | None:
     """Pair ``safe_mode=False`` with an edit model that honours it.
 
-    ``safe_mode`` (on by default) blurs output the server classifies as adult
-    content. Only models Venice flags as ``uncensored`` return such content
-    unblurred, so the model is selected with ``require_uncensored=True``. For
+    ``safe_mode=True`` blurs output the server classifies as adult content;
+    left unset, the API key's ``safeMode`` setting decides. Only models Venice
+    flags as ``uncensored`` return such content unblurred, so the model is
+    selected with ``require_uncensored=True``. For
     a non-adult prompt like the one below, the result looks the same either
     way; the point is the pairing of flag and model.
     """
