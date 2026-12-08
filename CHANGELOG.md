@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.17.0] - 2026-12-08
+
 Venice now decides image blurring per API key. An image request that leaves `safe_mode` unset follows the key's new `safeMode` setting, and keys created from now on default to **unblurred**. See **Added**, **Changed** and **Upgrading**.
 
 ### Added
@@ -1541,7 +1543,8 @@ _Initial public release. No retroactive release notes documented._
 
 **Note**: This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format. For detailed technical information about any changes, please refer to the git commit history or the linked source files.
 
-[Unreleased]: https://github.com/sethbang/venice-py/compare/v2.16.0...HEAD
+[Unreleased]: https://github.com/sethbang/venice-py/compare/v2.17.0...HEAD
+[2.17.0]: https://github.com/sethbang/venice-py/compare/v2.16.0...v2.17.0
 [2.16.0]: https://github.com/sethbang/venice-py/compare/v2.15.0...v2.16.0
 [2.15.0]: https://github.com/sethbang/venice-py/compare/v2.14.0...v2.15.0
 [2.14.0]: https://github.com/sethbang/venice-py/compare/v2.13.0...v2.14.0
