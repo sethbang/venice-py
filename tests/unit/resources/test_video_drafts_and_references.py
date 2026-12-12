@@ -371,6 +371,18 @@ class TestDraftResponseFields:
         assert constraints.per_reference_audio is True
         assert "per_reference_audio" not in (constraints.model_extra or {})
 
+    def test_reference_video_plus_output_max_seconds_is_typed(self) -> None:
+        constraints = VideoModelConstraints.model_validate(
+            {"model_type": "reference-to-video", "reference_video_plus_output_max_seconds": 30}
+        )
+        assert constraints.reference_video_plus_output_max_seconds == 30
+        assert "reference_video_plus_output_max_seconds" not in (constraints.model_extra or {})
+        assert constraints.model_dump()["reference_video_plus_output_max_seconds"] == 30
+
+    def test_reference_video_plus_output_max_seconds_absent_is_none(self) -> None:
+        constraints = VideoModelConstraints.model_validate({"model_type": "text-to-video"})
+        assert constraints.reference_video_plus_output_max_seconds is None
+
     def test_non_draft_response_leaves_them_unset(self) -> None:
         resp = VideoQueueResponse.model_validate({"model": MODEL, "queue_id": "q-1"})
         assert resp.is_draft is None

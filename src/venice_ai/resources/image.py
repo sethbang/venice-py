@@ -834,7 +834,7 @@ class Image(APIResource["VeniceClient"]):
                        the endpoint spec ceiling is 32768 characters.
         :type prompt: str
         :param model: Optional. Edit model to use (e.g., ``"flux-2-max-edit"``,
-                      ``"gpt-image-1-5-edit"``, ``"nano-banana-pro-edit"``).
+                      ``"gpt-image-2-edit"``, ``"nano-banana-3-edit"``).
                       Defaults to the API's server-side default edit model when
                       omitted.
         :type model: Optional[str]
