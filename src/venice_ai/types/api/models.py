@@ -315,6 +315,8 @@ class VideoModelConstraints(BaseModel):
         audio: Whether the model supports audio generation
         audio_configurable: Whether audio can be toggled on/off
         video_input: Whether model accepts video input
+        reference_video_plus_output_max_seconds: Combined cap, in seconds, on the
+            reference videos plus the output
         supports_hdr: Whether the model accepts ``hdr`` (wire key ``supportsHdr``)
         hdr_resolutions: Resolutions that accept ``hdr`` (wire key ``hdrResolutions``)
 
@@ -358,6 +360,14 @@ class VideoModelConstraints(BaseModel):
         description=(
             "Whether each entry of ``image_references`` / ``video_references`` can "
             "carry its own ``audio_url`` voice."
+        ),
+    )
+    reference_video_plus_output_max_seconds: float | None = Field(
+        default=None,
+        description=(
+            "The most seconds the reference videos and the output may last together. "
+            "``submit`` returns HTTP 422 before charging for a longer request. "
+            "Absent (None) on models without the cap."
         ),
     )
     supports_hdr: bool | None = Field(

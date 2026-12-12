@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`VideoModelConstraints.reference_video_plus_output_max_seconds`**: the most seconds a model's reference videos and output may last together. `video.submit()` gets HTTP 422 before any charge when a request goes over it. It is `None` on models without the cap. The value was already kept on `model_extra`; it is now a typed field.
+
+### Fixed
+
+- **The `model` examples for `image.edit()` and `ImageEditRequest` no longer name `gpt-image-1-5-edit`.** Venice has retired that model.
+
 ## [2.17.0] - 2026-12-08
 
 Venice now decides image blurring per API key. An image request that leaves `safe_mode` unset follows the key's new `safeMode` setting, and keys created from now on default to **unblurred**. See **Added**, **Changed** and **Upgrading**.

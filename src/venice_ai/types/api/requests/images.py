@@ -300,7 +300,7 @@ class ImageEditRequest(BaseModel):
     )
     model: str | None = Field(
         default=None,
-        description="Edit model (e.g., 'flux-2-max-edit', 'gpt-image-1-5-edit')",
+        description="Edit model (e.g., 'flux-2-max-edit', 'nano-banana-3-edit')",
     )
     image: str | Any = Field(..., description="Image to edit (file, base64, or URL)")
     aspect_ratio: str | None = Field(
