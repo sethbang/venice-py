@@ -9,10 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`music.submit()` and `music.run()` take `style_instructions` and `temperature`.** `style_instructions` steers tone, pace and emotion without being spoken; `temperature` sets sampling temperature. Each works only on models whose `/models` entry reports `supports_style_instructions` or `supports_temperature`. A `ValueError` is raised before sending when a value breaks a limit the catalog publishes (`style_instructions_character_limit`, `min_temperature` / `max_temperature`). A NaN or infinite `temperature` is always rejected. A model that doesn't list the capability gets the request anyway, and the server decides.
+- **`video.quote()` takes `input_duration`.** For PixVerse V6 R2V it is the length of the longest reference video, so a quote with two clips is no longer priced from `reference_video_total_duration` alone, which can overstate it. For Seedance 2.5 Edit it is the length of the clip being edited.
+- **`MusicModelSpec` types six new catalog fields:** `supports_temperature`, `min_temperature`, `max_temperature`, `supports_style_instructions`, `style_instructions_character_limit` and `language_options`. The two `supports_*` flags are `False` when absent, because the API sends them only when true.
 - **`VideoModelConstraints.reference_video_plus_output_max_seconds`**: the most seconds a model's reference videos and output may last together. `video.submit()` gets HTTP 422 before any charge when a request goes over it. It is `None` on models without the cap. The value was already kept on `model_extra`; it is now a typed field.
 
 ### Fixed
 
+- **The `language_code` docs on `music.submit()`, `music.run()` and `MusicQueueRequest` now describe what the API takes:** an ISO 639-1 code, or one of the model's `language_options` names (such as `"English (US)"`) when it lists them. `submit()` and `run()` had called it a BCP-47 hint.
+- **The `reference_video_total_duration` description on `VideoQuoteRequest` now matches the API.** It had given a 45 s cap and a Seedance-specific 15 s total; limits vary by model.
+- **The Seedance 2.5 draft docs now match the API:** a draft can be upgraded to 1080p or 4k within 14 days. They had said 1080p within 7 days.
 - **The `model` examples for `image.edit()` and `ImageEditRequest` no longer name `gpt-image-1-5-edit`.** Venice has retired that model.
 
 ## [2.17.0] - 2026-12-08

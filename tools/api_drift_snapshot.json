@@ -527,6 +527,7 @@
             "data[].model_spec.description",
             "data[].model_spec.duration_options",
             "data[].model_spec.embeddingDimensions",
+            "data[].model_spec.language_options",
             "data[].model_spec.lyrics_character_limit",
             "data[].model_spec.lyrics_required",
             "data[].model_spec.maxCompletionTokens",
@@ -537,9 +538,11 @@
             "data[].model_spec.max_reference_audios",
             "data[].model_spec.max_source_audio_duration_seconds",
             "data[].model_spec.max_speed",
+            "data[].model_spec.max_temperature",
             "data[].model_spec.min_duration",
             "data[].model_spec.min_prompt_length",
             "data[].model_spec.min_speed",
+            "data[].model_spec.min_temperature",
             "data[].model_spec.modelSource",
             "data[].model_spec.name",
             "data[].model_spec.offline",
@@ -624,6 +627,7 @@
             "data[].model_spec.privacy",
             "data[].model_spec.prompt_character_limit",
             "data[].model_spec.regionRestrictions",
+            "data[].model_spec.style_instructions_character_limit",
             "data[].model_spec.supported_formats",
             "data[].model_spec.supportsCustomDimensions",
             "data[].model_spec.supportsStyleReferences",
@@ -636,6 +640,8 @@
             "data[].model_spec.supports_reference_audios",
             "data[].model_spec.supports_seed",
             "data[].model_spec.supports_speed",
+            "data[].model_spec.supports_style_instructions",
+            "data[].model_spec.supports_temperature",
             "data[].model_spec.traits",
             "data[].model_spec.uncensored",
             "data[].model_spec.voice_changer",
@@ -909,6 +915,8 @@
         "body.prompt",
         "body.reference_audio_urls",
         "body.speed",
+        "body.style_instructions",
+        "body.temperature",
         "body.voice"
       ],
       "request_content_types": [
@@ -2082,6 +2090,7 @@
         "body.enhancement_model",
         "body.hdr",
         "body.image_url",
+        "body.input_duration",
         "body.model",
         "body.reference_video_total_duration",
         "body.resolution",
@@ -2536,6 +2545,7 @@
       "\"mai-image-2-7-edit\"",
       "\"mai-image-2-7-flash-edit\"",
       "\"minimax-h3-image-edit\"",
+      "\"muse-image-2-edit\"",
       "\"muse-image-edit\"",
       "\"nano-banana-2-1-edit\"",
       "\"nano-banana-2-edit\"",
@@ -2577,6 +2587,7 @@
       "\"mai-image-2-7-edit\"",
       "\"mai-image-2-7-flash-edit\"",
       "\"minimax-h3-image-edit\"",
+      "\"muse-image-2-edit\"",
       "\"muse-image-edit\"",
       "\"nano-banana-2-1-edit\"",
       "\"nano-banana-2-edit\"",
@@ -2986,6 +2997,7 @@
     ],
     "schemas/QueueVideoRequest.aspect_ratio": [
       "\"16:9\"",
+      "\"17:9\"",
       "\"1:1\"",
       "\"21:9\"",
       "\"2:1\"",
@@ -3053,12 +3065,16 @@
       "\"45s\"",
       "\"4s\"",
       "\"5s\"",
+      "\"60s\"",
       "\"6s\"",
       "\"7s\"",
       "\"8s\"",
       "\"9s\"",
       "\"Auto\"",
       "\"auto\""
+    ],
+    "schemas/QueueVideoRequest.image_references[].ref_name": [
+      "\"\""
     ],
     "schemas/QueueVideoRequest.image_references[].type": [
       "\"background\"",
@@ -3107,8 +3123,12 @@
       "2",
       "4"
     ],
+    "schemas/QueueVideoRequest.video_references[].ref_name": [
+      "\"\""
+    ],
     "schemas/QuoteVideoRequest.aspect_ratio": [
       "\"16:9\"",
+      "\"17:9\"",
       "\"1:1\"",
       "\"21:9\"",
       "\"2:1\"",
@@ -3167,6 +3187,7 @@
       "\"45s\"",
       "\"4s\"",
       "\"5s\"",
+      "\"60s\"",
       "\"6s\"",
       "\"7s\"",
       "\"8s\"",

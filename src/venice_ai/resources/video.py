@@ -856,8 +856,8 @@ class Video(APIResource["VeniceClient"]):
         :type video_references: Optional[list[VideoVideoReference | dict]]
         :param draft: Seedance 2.5 models with ``supportsDraftMode`` only:
             generate a fast 480p draft. The response carries
-            ``draft_task_id``; pass it to :meth:`upgrade_draft` within 7 days
-            for the 1080p version.
+            ``draft_task_id``; pass it to :meth:`upgrade_draft` within 14 days
+            for the 1080p or 4k version.
         :type draft: Optional[bool]
         :param draft_task_id: Seedance 2.5 only: the ``queue_id`` of your own
             draft to upgrade. Prefer :meth:`upgrade_draft`. The API still
@@ -982,6 +982,7 @@ class Video(APIResource["VeniceClient"]):
         hdr: bool | None = None,
         video_url: str | None = None,
         reference_video_total_duration: float | None = None,
+        input_duration: float | None = None,
         enhancement_model: str | None = None,
         target_fps: int | None = None,
         slowdown_factor: Literal[1, 2, 4, 8] | None = None,
@@ -1016,17 +1017,24 @@ class Video(APIResource["VeniceClient"]):
             when the model or resolution does not support HDR.
         :param video_url: Source video for video-to-video / upscale quotes
             (MP4/MOV/WebM — HTTP URL or ``data:`` URI).
-        :param reference_video_total_duration: For R2V models (e.g. Seedance
-            2.0 R2V), the aggregate duration in seconds of all reference videos
-            to include in the quote. When provided, the quote reflects the
+        :param reference_video_total_duration: For R2V models, the combined
+            length in seconds of all reference videos to include in the quote;
+            limits vary by model. When provided, the quote reflects the
             'input with video' rate tier; when omitted, the no-reference
-            baseline is returned.
+            baseline is returned. For two 5s clips, send 10 here and 5 in
+            ``input_duration``.
+        :param input_duration: For PixVerse V6 R2V, the length in seconds of
+            the longest reference video; billing rounds it up to whole
+            seconds. Without it the quote falls back to
+            ``reference_video_total_duration``, which can overstate the price
+            when there are two clips. For Seedance 2.5 Edit, the length of the
+            clip being edited. Limits vary by model.
         :param image_url: For image-to-video models, the source image (http(s)
             URL or ``data:`` URI). With ``aspect_ratio="auto"`` the quote reads
             it the same way queue billing does.
         :param draft: Seedance 2.5 only: quote a 480p draft.
-        :param draft_task_id: Seedance 2.5 only: quote the 1080p upgrade of
-            your own draft (needs an API key). The API still requires
+        :param draft_task_id: Seedance 2.5 only: quote the 1080p or 4k
+            upgrade of your own draft (needs an API key). The API still requires
             ``duration_seconds``; pass the draft's. Cannot be combined with
             ``draft``.
 
@@ -1060,6 +1068,7 @@ class Video(APIResource["VeniceClient"]):
             hdr=hdr,
             video_url=video_url,
             reference_video_total_duration=reference_video_total_duration,
+            input_duration=input_duration,
             enhancement_model=enhancement_model,
             target_fps=target_fps,
             slowdown_factor=slowdown_factor,
@@ -1091,7 +1100,7 @@ class Video(APIResource["VeniceClient"]):
 
         A draft comes from :meth:`submit` (or :meth:`run`) with ``draft=True``;
         its queue response carries ``draft_task_id`` and ``draft_expires_at``,
-        and drafts can be upgraded for 7 days. The upgrade is a new, billed
+        and drafts can be upgraded for 14 days. The upgrade is a new, billed
         job: price it first with ``quote(model=..., draft_task_id=...,
         duration_seconds=...)``.
 
@@ -1108,8 +1117,8 @@ class Video(APIResource["VeniceClient"]):
         :param duration_seconds: The draft's duration.
         :param aspect_ratio: The draft's aspect ratio. Required by
             text-to-video models.
-        :param resolution: Target resolution (e.g. ``"1080p"``). Omit for the
-            server default.
+        :param resolution: Target resolution, ``"1080p"`` or ``"4k"``. Omit for
+            the server default.
         :param hdr: Upgrade to HDR output, as for :meth:`submit`. The API
             returns 400 when the model or resolution does not support HDR.
         :param consents: Provider consent attestations, as for :meth:`submit`.

@@ -421,8 +421,8 @@ class VideoRequestBase(BaseModel):
         default=None,
         description=(
             "Seedance 2.5 only (models with ``supportsDraftMode``): generate a fast "
-            "480p draft. The response carries ``draft_task_id`` for a 1080p upgrade "
-            "within 7 days."
+            "480p draft. The response carries ``draft_task_id`` for a 1080p or 4k "
+            "upgrade within 14 days."
         ),
     )
     draft_task_id: str | None = Field(
@@ -752,11 +752,24 @@ class VideoQuoteRequest(BaseModel):
         default=None,
         ge=0,
         description=(
-            "For R2V models (e.g. Seedance 2.0 R2V), the aggregate duration in "
-            "seconds of all reference videos to include in the quote (max 45s; "
-            "per-clip 2-15s, total <=15s for Seedance). When provided, the quote "
-            "reflects the 'input with video' rate tier; when omitted, the no-reference "
-            "baseline is returned."
+            "For R2V models, the combined length in seconds of all reference "
+            "videos to include in the quote; limits vary by model. When provided, "
+            "the quote reflects the 'input with video' rate tier; when omitted, "
+            "the no-reference baseline is returned. For two 5s clips, send 10 "
+            "here and 5 in ``input_duration``."
+        ),
+    )
+    input_duration: float | None = Field(
+        default=None,
+        ge=0,
+        allow_inf_nan=False,
+        description=(
+            "For PixVerse V6 R2V, the length in seconds of the longest reference "
+            "video; billing rounds it up to whole seconds. Without it the quote "
+            "falls back to ``reference_video_total_duration``, which can overstate "
+            "the price when there are two clips. For Seedance 2.5 Edit, the length "
+            "of the clip being edited. Limits vary by model; the server rejects "
+            "values outside them."
         ),
     )
     image_url: str | None = Field(
@@ -771,8 +784,8 @@ class VideoQuoteRequest(BaseModel):
     draft_task_id: str | None = Field(
         default=None,
         description=(
-            "Seedance 2.5 only: quote the 1080p upgrade of your own draft. Requires "
-            "an API key. Cannot be combined with ``draft``."
+            "Seedance 2.5 only: quote the 1080p or 4k upgrade of your own draft. "
+            "Requires an API key. Cannot be combined with ``draft``."
         ),
     )
 

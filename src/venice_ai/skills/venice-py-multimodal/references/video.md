@@ -164,6 +164,12 @@ For image-to-video with `aspect_ratio="auto"`, pass the same `image_url` to
 `quote()`: the quote reads the image the way queue billing does, so leaving it
 out can quote a different price than the job bills.
 
+For reference-to-video, pass the clips' combined length in seconds as
+`reference_video_total_duration`; without it the quote is the no-reference
+baseline. `input_duration` is the longest clip's length for PixVerse V6 R2V, and
+the length of the clip being edited for Seedance 2.5 Edit. For two 5 s PixVerse
+clips, send 10 and 5.
+
 For automatic cheapest-model selection across all candidates:
 
 ```python
@@ -206,7 +212,7 @@ On the CLI: `venice-py video generate ... --hdr` and
 
 Seedance 2.5 models can render a fast 480p draft first (the API names a
 `supportsDraftMode` capability but `/models` does not publish it yet). Review it, then pay for the HD version only if it is worth keeping. The
-upgrade is a new, billed job, available for 7 days:
+upgrade (1080p or 4k) is a new, billed job, available for 14 days:
 
 ```python
 params = dict(prompt="A paper boat in the rain", duration_seconds=5, aspect_ratio="16:9")
