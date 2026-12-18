@@ -2852,7 +2852,7 @@
     "schemas/CreateSpeechRequestSchema.model": [
       "\"tts-chatterbox-hd\"",
       "\"tts-elevenlabs-turbo-v2-5\"",
-      "\"tts-gemini-3-1-flash\"",
+      "\"tts-gemini-3-8-flash\"",
       "\"tts-gradium-v1\"",
       "\"tts-heygen-voice\"",
       "\"tts-heygen-voice-turbo\"",
