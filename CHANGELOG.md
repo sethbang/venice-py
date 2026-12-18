@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The `language_code` docs on `music.submit()`, `music.run()` and `MusicQueueRequest` now describe what the API takes:** an ISO 639-1 code, or one of the model's `language_options` names (such as `"English (US)"`) when it lists them. `submit()` and `run()` had called it a BCP-47 hint.
 - **The `reference_video_total_duration` description on `VideoQuoteRequest` now matches the API.** It had given a 45 s cap and a Seedance-specific 15 s total; limits vary by model.
+- **The Seedance 2.5 draft docs now match the API:** a draft can be upgraded to 1080p or 4k within 14 days. They had said 1080p within 7 days.
 - **The `model` examples for `image.edit()` and `ImageEditRequest` no longer name `gpt-image-1-5-edit`.** Venice has retired that model.
 
 ## [2.17.0] - 2026-12-08

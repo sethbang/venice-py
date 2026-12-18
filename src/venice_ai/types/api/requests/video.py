@@ -421,8 +421,8 @@ class VideoRequestBase(BaseModel):
         default=None,
         description=(
             "Seedance 2.5 only (models with ``supportsDraftMode``): generate a fast "
-            "480p draft. The response carries ``draft_task_id`` for a 1080p upgrade "
-            "within 7 days."
+            "480p draft. The response carries ``draft_task_id`` for a 1080p or 4k "
+            "upgrade within 14 days."
         ),
     )
     draft_task_id: str | None = Field(
@@ -784,8 +784,8 @@ class VideoQuoteRequest(BaseModel):
     draft_task_id: str | None = Field(
         default=None,
         description=(
-            "Seedance 2.5 only: quote the 1080p upgrade of your own draft. Requires "
-            "an API key. Cannot be combined with ``draft``."
+            "Seedance 2.5 only: quote the 1080p or 4k upgrade of your own draft. "
+            "Requires an API key. Cannot be combined with ``draft``."
         ),
     )
 

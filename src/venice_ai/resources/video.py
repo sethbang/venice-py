@@ -856,8 +856,8 @@ class Video(APIResource["VeniceClient"]):
         :type video_references: Optional[list[VideoVideoReference | dict]]
         :param draft: Seedance 2.5 models with ``supportsDraftMode`` only:
             generate a fast 480p draft. The response carries
-            ``draft_task_id``; pass it to :meth:`upgrade_draft` within 7 days
-            for the 1080p version.
+            ``draft_task_id``; pass it to :meth:`upgrade_draft` within 14 days
+            for the 1080p or 4k version.
         :type draft: Optional[bool]
         :param draft_task_id: Seedance 2.5 only: the ``queue_id`` of your own
             draft to upgrade. Prefer :meth:`upgrade_draft`. The API still
@@ -1033,8 +1033,8 @@ class Video(APIResource["VeniceClient"]):
             URL or ``data:`` URI). With ``aspect_ratio="auto"`` the quote reads
             it the same way queue billing does.
         :param draft: Seedance 2.5 only: quote a 480p draft.
-        :param draft_task_id: Seedance 2.5 only: quote the 1080p upgrade of
-            your own draft (needs an API key). The API still requires
+        :param draft_task_id: Seedance 2.5 only: quote the 1080p or 4k
+            upgrade of your own draft (needs an API key). The API still requires
             ``duration_seconds``; pass the draft's. Cannot be combined with
             ``draft``.
 
@@ -1100,7 +1100,7 @@ class Video(APIResource["VeniceClient"]):
 
         A draft comes from :meth:`submit` (or :meth:`run`) with ``draft=True``;
         its queue response carries ``draft_task_id`` and ``draft_expires_at``,
-        and drafts can be upgraded for 7 days. The upgrade is a new, billed
+        and drafts can be upgraded for 14 days. The upgrade is a new, billed
         job: price it first with ``quote(model=..., draft_task_id=...,
         duration_seconds=...)``.
 
@@ -1117,8 +1117,8 @@ class Video(APIResource["VeniceClient"]):
         :param duration_seconds: The draft's duration.
         :param aspect_ratio: The draft's aspect ratio. Required by
             text-to-video models.
-        :param resolution: Target resolution (e.g. ``"1080p"``). Omit for the
-            server default.
+        :param resolution: Target resolution, ``"1080p"`` or ``"4k"``. Omit for
+            the server default.
         :param hdr: Upgrade to HDR output, as for :meth:`submit`. The API
             returns 400 when the model or resolution does not support HDR.
         :param consents: Provider consent attestations, as for :meth:`submit`.

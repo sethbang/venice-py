@@ -212,7 +212,7 @@ On the CLI: `venice-py video generate ... --hdr` and
 
 Seedance 2.5 models can render a fast 480p draft first (the API names a
 `supportsDraftMode` capability but `/models` does not publish it yet). Review it, then pay for the HD version only if it is worth keeping. The
-upgrade is a new, billed job, available for 7 days:
+upgrade (1080p or 4k) is a new, billed job, available for 14 days:
 
 ```python
 params = dict(prompt="A paper boat in the rain", duration_seconds=5, aspect_ratio="16:9")
