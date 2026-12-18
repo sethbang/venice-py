@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.18.0] - 2026-12-18
+
+Music requests can now steer delivery with `style_instructions` and `temperature`, and video quotes can price reference clips more accurately with `input_duration`. No model in the catalog offers the two music controls yet. Nothing is removed, and existing calls are unaffected.
+
 ### Added
 
 - **`music.submit()` and `music.run()` take `style_instructions` and `temperature`.** `style_instructions` steers tone, pace and emotion without being spoken; `temperature` sets sampling temperature. Each works only on models whose `/models` entry reports `supports_style_instructions` or `supports_temperature`. A `ValueError` is raised before sending when a value breaks a limit the catalog publishes (`style_instructions_character_limit`, `min_temperature` / `max_temperature`). A NaN or infinite `temperature` is always rejected. A model that doesn't list the capability gets the request anyway, and the server decides.
@@ -1557,7 +1561,8 @@ _Initial public release. No retroactive release notes documented._
 
 **Note**: This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format. For detailed technical information about any changes, please refer to the git commit history or the linked source files.
 
-[Unreleased]: https://github.com/sethbang/venice-py/compare/v2.17.0...HEAD
+[Unreleased]: https://github.com/sethbang/venice-py/compare/v2.18.0...HEAD
+[2.18.0]: https://github.com/sethbang/venice-py/compare/v2.17.0...v2.18.0
 [2.17.0]: https://github.com/sethbang/venice-py/compare/v2.16.0...v2.17.0
 [2.16.0]: https://github.com/sethbang/venice-py/compare/v2.15.0...v2.16.0
 [2.15.0]: https://github.com/sethbang/venice-py/compare/v2.14.0...v2.15.0
