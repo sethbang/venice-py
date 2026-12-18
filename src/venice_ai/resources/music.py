@@ -208,6 +208,45 @@ async def _preflight_validate_reference_audios(
         )
 
 
+async def _preflight_validate_delivery_controls(
+    client: VeniceClient,
+    model_id: str,
+    temperature: float | None,
+    style_instructions: str | None,
+) -> None:
+    """Pre-flight check ``temperature`` and ``style_instructions`` against declared limits.
+
+    Raises only when the catalog publishes a limit the value breaks: a
+    ``temperature`` outside ``min_temperature``/``max_temperature`` or
+    ``style_instructions`` longer than ``style_instructions_character_limit``.
+    A missing ``supports_*`` flag, a catalog miss or a non-music spec defers
+    to the server.
+    """
+    if temperature is None and style_instructions is None:
+        return
+    try:
+        entry = await client.models.get(model_id)
+    except Exception:  # noqa: BLE001 - catalog miss => let server validate
+        return
+    spec = entry.model_spec
+    if not isinstance(spec, MusicModelSpec):
+        return
+    if temperature is not None:
+        low, high = spec.min_temperature, spec.max_temperature
+        if (low is not None and temperature < low) or (high is not None and temperature > high):
+            raise ValueError(
+                f"temperature={temperature} is outside the range "
+                f"{low if low is not None else '-inf'} to {high if high is not None else 'inf'} "
+                f"for model {model_id!r}."
+            )
+    limit = spec.style_instructions_character_limit
+    if style_instructions is not None and limit is not None and len(style_instructions) > limit:
+        raise ValueError(
+            f"style_instructions is {len(style_instructions)} characters; model "
+            f"{model_id!r} accepts at most {limit}."
+        )
+
+
 def _log_unsuccessful_release(queue_id: str, model: str) -> None:
     logger.warning(
         "Releasing music job queue_id=%s (model %s) did not complete: Venice "
@@ -582,6 +621,8 @@ class Music(APIResource["VeniceClient"]):
         speed: float | None = None,
         loop: bool | None = None,
         reference_audio_urls: list[str] | None = None,
+        style_instructions: str | None = None,
+        temperature: float | None = None,
     ) -> MusicQueueResponse:
         """Queue a music generation request.
 
@@ -608,8 +649,10 @@ class Music(APIResource["VeniceClient"]):
             lyrics_optimizer: If ``True``, asks the model to refine
                 lyrics for prosody/syllable count. Defaults to ``None``.
             voice: Named voice preset for vocal-capable models.
-            language_code: BCP-47 language hint for the lyrics
-                (e.g. ``"en"``, ``"ja"``).
+            language_code: ISO 639-1 language code for the lyrics
+                (e.g. ``"en"``, ``"ja"``). When ``/models`` lists
+                ``language_options``, pass one of those language names
+                (e.g. ``"English (US)"``) instead.
             speed: Playback-speed multiplier where supported.
             loop: If ``True``, renders the clip so its end splices back into
                 its start without an audible seam. Only supported when
@@ -624,6 +667,16 @@ class Music(APIResource["VeniceClient"]):
                 raised before sending when the catalog says otherwise.
                 Cannot be combined with a preset ``voice`` other than
                 ``"Describe in prompt"``.
+            style_instructions: Delivery instructions (tone, pace, emotion)
+                that steer how the prompt is read without being spoken. Only
+                supported when ``/models`` reports
+                ``supports_style_instructions=true``. A ``ValueError`` is raised
+                before sending when the text is longer than the model's
+                ``style_instructions_character_limit``.
+            temperature: Sampling temperature. Only supported when ``/models``
+                reports ``supports_temperature=true``. A ``ValueError`` is
+                raised before sending when the value is outside the model's
+                ``min_temperature`` to ``max_temperature``.
 
         Returns:
             :class:`MusicQueueResponse` containing the ``queue_id`` to poll
@@ -642,6 +695,9 @@ class Music(APIResource["VeniceClient"]):
         await _preflight_validate_force_instrumental(self._client, model, force_instrumental)
         await _preflight_validate_loop(self._client, model, loop)
         await _preflight_validate_reference_audios(self._client, model, reference_audio_urls)
+        await _preflight_validate_delivery_controls(
+            self._client, model, temperature, style_instructions
+        )
         request = MusicQueueRequest.model_validate(
             {
                 "model": model,
@@ -655,6 +711,8 @@ class Music(APIResource["VeniceClient"]):
                 "speed": speed,
                 "loop": loop,
                 "reference_audio_urls": reference_audio_urls,
+                "style_instructions": style_instructions,
+                "temperature": temperature,
             }
         )
         body = request.model_dump(exclude_none=True)
@@ -895,6 +953,8 @@ class Music(APIResource["VeniceClient"]):
         speed: float | None = None,
         loop: bool | None = None,
         reference_audio_urls: list[str] | None = None,
+        style_instructions: str | None = None,
+        temperature: float | None = None,
     ) -> MusicJob:
         """Submit a music generation and return a managed :class:`MusicJob`.
 
@@ -918,12 +978,16 @@ class Music(APIResource["VeniceClient"]):
             lyrics_optimizer: If ``True``, asks the model to refine
                 lyrics for prosody/syllable count.
             voice: Named voice preset for vocal-capable models.
-            language_code: BCP-47 language hint for the lyrics.
+            language_code: ISO 639-1 language code, or one of the model's
+                ``language_options`` names when it lists them.
             speed: Playback-speed multiplier where supported.
             loop: If ``True``, renders the clip so its end splices back into
                 its start seamlessly. Requires ``supports_loop=true``.
             reference_audio_urls: Reference clips named in the prompt as
                 ``@Audio1``, ``@Audio2``... (see :meth:`submit`).
+            style_instructions: Delivery instructions that steer how the
+                prompt is read (see :meth:`submit`).
+            temperature: Sampling temperature (see :meth:`submit`).
 
         Returns:
             A :class:`MusicJob` ready to use as an async context manager.
@@ -964,6 +1028,8 @@ class Music(APIResource["VeniceClient"]):
             speed=speed,
             loop=loop,
             reference_audio_urls=reference_audio_urls,
+            style_instructions=style_instructions,
+            temperature=temperature,
         )
         return MusicJob(client=self._client, queue_response=queue_response)
 

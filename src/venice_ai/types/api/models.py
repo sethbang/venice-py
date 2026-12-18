@@ -719,9 +719,9 @@ class ModelSpec(BaseModel):
             "Whether Venice classifies this model as uncensored, meaning it applies "
             "minimal content-based filtering. Covers every modality. The API sends "
             "this field only when it is true and omits it otherwise, so an absent "
-            "field is a definite 'not uncensored' — unlike the ``supports_*`` "
-            "capability flags elsewhere in this module, where ``None`` means "
-            "undeclared. Upstream providers may still apply their own filtering."
+            "field is a definite 'not uncensored' — unlike most ``supports_*`` "
+            "capability flags in this module, where ``None`` means undeclared. "
+            "Upstream providers may still apply their own filtering."
         ),
     )
 
@@ -875,6 +875,38 @@ class MusicModelSpec(ModelSpec):
     supports_language_code: bool | None = Field(
         default=None, description="Whether the model accepts a ``language_code`` parameter."
     )
+    language_options: list[str] | None = Field(
+        default=None,
+        description=(
+            "The only accepted ``language_code`` values, as language names "
+            "(e.g. ``['English (US)', 'Spanish (Spain)']``). Present only on models "
+            "that take a closed list of names instead of ISO 639-1 codes."
+        ),
+    )
+
+    # Temperature and style-instruction capabilities. The two ``supports_*``
+    # flags follow the ``uncensored`` convention: the API sends them only when
+    # true. The limits are sent only alongside their flag.
+    supports_temperature: bool = Field(
+        default=False,
+        description="Whether the model accepts a ``temperature`` parameter. Sent only when true.",
+    )
+    min_temperature: float | None = Field(
+        default=None, description="Lowest accepted ``temperature``."
+    )
+    max_temperature: float | None = Field(
+        default=None, description="Highest accepted ``temperature``."
+    )
+    supports_style_instructions: bool = Field(
+        default=False,
+        description=(
+            "Whether the model accepts ``style_instructions`` that steer delivery "
+            "without being spoken. Sent only when true."
+        ),
+    )
+    style_instructions_character_limit: int | None = Field(
+        default=None, description="Maximum length of ``style_instructions`` in characters."
+    )
 
     # Speed capability.
     supports_speed: bool | None = Field(
@@ -886,10 +918,10 @@ class MusicModelSpec(ModelSpec):
 
     # ---- Voice-changer capability ------------------------------------------
     # Voice changing is not a distinct model type: these models report
-    # ``type="music"`` and are distinguished by ``voice_changer``. The three
-    # booleans below follow the ``uncensored`` convention rather than the
-    # ``supports_*`` one — the API sends them only when true, so an absent
-    # field is a definite "no", not "undeclared".
+    # ``type="music"`` and are distinguished by ``voice_changer``. The four
+    # booleans below follow the ``uncensored`` convention rather than the one
+    # most ``supports_*`` flags use — the API sends them only when true, so an
+    # absent field is a definite "no", not "undeclared".
     voice_changer: bool = Field(
         default=False,
         description=(

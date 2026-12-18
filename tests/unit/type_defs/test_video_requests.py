@@ -225,6 +225,24 @@ class TestVideoQuoteRequest:
                     **extra,  # type: ignore[arg-type]
                 )
 
+    @pytest.mark.parametrize("value", [-0.1, float("nan"), float("inf")])
+    def test_input_duration_rejects_negative_and_non_finite(self, value):
+        with pytest.raises(ValidationError):
+            VideoQuoteRequest(
+                model="wan-2-7-text-to-video",
+                duration="5s",
+                input_duration=value,
+            )  # type: ignore
+
+    def test_input_duration_accepts_zero_and_leaves_upper_limit_to_server(self):
+        for value in (0, 45):
+            request = VideoQuoteRequest(
+                model="wan-2-7-text-to-video",
+                duration="5s",
+                input_duration=value,
+            )  # type: ignore
+            assert request.input_duration == value
+
 
 class TestVideoRetrieveRequest:
     """Test retrieve request validation."""

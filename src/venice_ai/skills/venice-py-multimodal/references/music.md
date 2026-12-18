@@ -54,6 +54,9 @@ The exact parameter set is model-specific. Common controls (model-dependent):
 - **Genre / style hints in `prompt`** — "lo-fi beats, 90 BPM, mellow"
 - **`duration_seconds`** — typically 10s to 120s; check the model's max
 - **`reference_audio_urls`** — clips the prompt names in order as `@Audio1`, `@Audio2`... Each must be a base64 `data:` URL (http(s) URLs are rejected locally) of audio without video, at most 30 s and 10 MB. Only on models whose spec reports `supports_reference_audios=true`, up to `max_reference_audios`; a declared `false` or too many clips raises `ValueError` before sending. Cannot be combined with a preset `voice` (omit it or use `"Describe in prompt"`).
+- **`style_instructions`** — steers tone, pace and emotion without being spoken. For models whose spec reports `supports_style_instructions=true`. When the spec declares `style_instructions_character_limit`, longer text raises `ValueError` before sending; otherwise the server decides.
+- **`temperature`** — sampling temperature, for models whose spec reports `supports_temperature=true`. When the spec declares `min_temperature` / `max_temperature`, a value outside them raises `ValueError` before sending; otherwise the server decides.
+- **`language_code`** — an ISO 639-1 code, or, when the spec lists `language_options`, one of those names.
 
 ## Cost-quote BEFORE running
 

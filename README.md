@@ -265,7 +265,8 @@ HD version. For the dedicated
 `topaz-video-upscale` model, pass `video_url` + `upscale_factor` (1/2/4)
 instead of `resolution`. `quote()` accepts only the pricing-relevant
 subset (`model`, `duration_seconds`, `aspect_ratio`, `resolution`, `upscale_factor`,
-`audio`, `hdr`, `video_url`, plus the enhancement, frame-rate and draft fields) per
+`audio`, `hdr`, `video_url`, `reference_video_total_duration`, `input_duration`,
+plus the enhancement, frame-rate and draft fields) per
 the API spec. Prompt text and reference images don't affect price; the
 image-to-video `image_url` does when `aspect_ratio="auto"`, so pass it there.
 

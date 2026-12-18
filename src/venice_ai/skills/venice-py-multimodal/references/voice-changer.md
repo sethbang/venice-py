@@ -57,7 +57,7 @@ Read these off `MusicModelSpec` before sending options the model does not take:
 | `accepted_audio_formats` | Source containers, e.g. `["mp3", "wav"]`. |
 | `max_source_audio_duration_seconds` | Longest source the model will convert. |
 
-The four booleans follow the `uncensored` convention rather than the `supports_*` one used elsewhere on this spec: the API sends them **only when true**, so an absent field is a definite "no", not "undeclared".
+The four booleans follow the `uncensored` convention rather than the one most `supports_*` flags on this spec use: the API sends them **only when true**, so an absent field is a definite "no", not "undeclared".
 
 ## CLI
 

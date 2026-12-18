@@ -4,7 +4,7 @@ Music generation is served through the ``/audio/*`` queue family
 (``queue`` / ``quote`` / ``retrieve`` / ``complete``). Each model advertises
 its own capabilities (``/models?type=music`` exposes ``supports_lyrics``,
 ``supports_force_instrumental``, ``supports_language_code``, ``supports_loop``,
-``supports_speed``,
+``supports_speed``, ``supports_temperature``, ``supports_style_instructions``,
 ``supports_lyrics_optimizer``, and tiered ``min_duration`` / ``max_duration``),
 so validation here is intentionally permissive — enforcement happens
 server-side against the selected model's capability matrix.
@@ -86,7 +86,11 @@ class MusicQueueRequest(BaseModel):
     )
     language_code: str | None = Field(
         default=None,
-        description="Optional ISO 639-1 language code for ``supports_language_code`` models.",
+        description=(
+            "Optional ISO 639-1 language code for ``supports_language_code`` models. "
+            "When ``/models`` lists ``language_options``, pass one of those language "
+            "names instead."
+        ),
     )
     speed: float | None = Field(
         default=None,
@@ -99,6 +103,24 @@ class MusicQueueRequest(BaseModel):
         description=(
             "Render the clip so its end splices back into its start without an "
             "audible seam. Only supported when ``/models`` reports ``supports_loop=true``."
+        ),
+    )
+    style_instructions: str | None = Field(
+        default=None,
+        description=(
+            "Delivery instructions (tone, pace, emotion) that steer how the prompt "
+            "is read without being spoken. Only supported when ``/models`` reports "
+            "``supports_style_instructions=true``; at most "
+            "``style_instructions_character_limit`` characters."
+        ),
+    )
+    temperature: float | None = Field(
+        default=None,
+        allow_inf_nan=False,
+        description=(
+            "Sampling temperature. Only supported when ``/models`` reports "
+            "``supports_temperature=true``; the range is the model's "
+            "``min_temperature`` to ``max_temperature``."
         ),
     )
     reference_audio_urls: list[str] | None = Field(

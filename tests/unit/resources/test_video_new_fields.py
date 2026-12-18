@@ -82,6 +82,7 @@ _QUOTE_FIELDS = {
     "aspect_ratio": "16:9",
     "resolution": "720p",
     "reference_video_total_duration": 5,
+    "input_duration": 4.5,
 }
 
 
