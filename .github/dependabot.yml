@@ -10,8 +10,6 @@ updates:
     open-pull-requests-limit: 10
     labels:
       - "dependencies"
-      - "security"
-      - "automated"
     commit-message:
       prefix: "deps"
       include: "scope"
@@ -75,7 +73,6 @@ updates:
     labels:
       - "dependencies"
       - "documentation"
-      - "automated"
     commit-message:
       prefix: "deps(website)"
     reviewers:
@@ -108,7 +105,5 @@ updates:
     open-pull-requests-limit: 3
     labels:
       - "dependencies"
-      - "github-actions"
-      - "automated"
     commit-message:
       prefix: "ci"
