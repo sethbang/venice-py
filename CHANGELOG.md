@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`ChatCompletionResponse.ignored_parameters`** lists the top-level request parameters Venice did not recognize and ignored, read from the new `x-venice-ignored-parameters` response header. `chat.completions.create()` sends a keyword argument it does not declare as given, so a misspelled parameter such as `temprature=0.5` now shows up here instead of being dropped silently. It is `[]` when Venice recognized every parameter. It is `None` when the response did not come directly from an HTTP response: streamed responses (including `ChatStream.final_response`), E2EE responses, and responses rebuilt from data. Venice lists at most 20 names, and only names made of letters, digits, `_`, `.` and `-`.
 - **Chat requests can ask Venice to reject unknown parameters.** Pass `headers={"x-venice-unknown-parameters": "reject"}` to the client to have Venice reject a chat request with an unrecognized top-level parameter instead of ignoring it; the API documents the rejection as HTTP 400, which the SDK raises as `InvalidRequestError`. The default, `ignore`, is unchanged. No SDK change is needed for this: the client already sends its `headers` on chat requests, streaming or not.
 
+### Changed
+
+- **API drift reports track response headers.** `tools/api_drift.py` records the header names each success response declares, and any enum on a header's schema, and lists an added or removed header, or a new header value, under **Review**. Venice added `x-venice-ignored-parameters` without the daily report noticing, because only response bodies were compared. Only headers the spec declares are tracked: the spec does not declare `x-venice-balance-*`, for example, and declares `x-ratelimit-*` only on 429 responses, so neither is tracked.
+
 ### Fixed
 
 - **The bundled venice-py skill no longer says streamed responses carry header metadata.** It showed reading `balance_info` and `deprecation_info` from `stream.final_response`. Those properties are always `None` there, because a streamed response keeps no headers; read them from a non-streaming call.

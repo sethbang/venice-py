@@ -305,6 +305,14 @@ def _operation_parameters(
     return list(merged.values())
 
 
+def response_header_key(endpoint: str, status: str, name: str) -> str:
+    """The enum key for a response header's schema, e.g.
+    ``POST /chat/completions response.200 header.x-mode``. The space before
+    ``header`` keeps it apart from response body keys, and ``response.<status>``
+    keeps it apart from request header parameters."""
+    return f"{endpoint} response.{status} header.{name.lower()}"
+
+
 def summarize(spec: dict[str, Any]) -> dict[str, Any]:
     endpoints: dict[str, Any] = {}
     enums: dict[str, set[str]] = {}
@@ -356,9 +364,21 @@ def summarize(spec: dict[str, Any]) -> dict[str, Any]:
                     schema = _mapping(media, f"{where} {media_type}").get("schema")
                     fields |= schema_fields(schema, spec)
                     collect_enums(schema, f"{key} response.{status}", enums)
+                headers: set[str] = set()
+                for raw_name, raw_header in _mapping(
+                    response.get("headers"), f"{where} headers"
+                ).items():
+                    name = str(raw_name).lower()
+                    headers.add(name)
+                    header, _ = _deref(raw_header, spec, frozenset())
+                    header = _mapping(header, f"{where} header {raw_name}")
+                    collect_enums(
+                        header.get("schema"), response_header_key(key, status, name), enums
+                    )
                 responses[status] = {
                     "content_types": sorted(content_types),
                     "fields": sorted(fields),
+                    "headers": sorted(headers),
                 }
 
             endpoints[key] = {
@@ -407,7 +427,11 @@ def diff(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
         if added or removed:
             entry["success status codes"] = (added, removed)
         for status in sorted(set(old_resp) & set(new_resp)):
-            for label, field in (("content types", "content_types"), ("fields", "fields")):
+            for label, field in (
+                ("content types", "content_types"),
+                ("fields", "fields"),
+                ("headers", "headers"),
+            ):
                 added, removed = _set_diff(
                     old_resp[status].get(field, []), new_resp[status].get(field, [])
                 )
@@ -541,7 +565,8 @@ class Item:
     ``kind`` is one of ``endpoint_added``, ``endpoint_removed``,
     ``param_added``, ``param_removed``, ``request_content_types``,
     ``status_codes``, ``response_content_types``, ``response_fields_added``,
-    ``response_fields_removed``, ``enum_members_added``,
+    ``response_fields_removed``, ``response_headers_added``,
+    ``response_headers_removed``, ``enum_members_added``,
     ``enum_members_removed``, ``enum_added`` or ``enum_removed``.
     ``nested_paths`` are the param paths folded under ``detail``, and
     ``nested`` is their count.
@@ -594,13 +619,22 @@ def drift_items(result: dict[str, Any]) -> list[Item]:
                 kind = "status_codes"
             elif label.endswith(" content types"):
                 kind = "response_content_types"
-            else:
+            elif label.endswith(" headers"):
+                status = label.split()[1]
+                if added:
+                    items.append(Item("response_headers_added", ep, status, tuple(added)))
+                if removed:
+                    items.append(Item("response_headers_removed", ep, status, tuple(removed)))
+                continue
+            elif label.endswith(" fields"):
                 status = label.split()[1]
                 if added:
                     items.append(Item("response_fields_added", ep, status, tuple(added)))
                 if removed:
                     items.append(Item("response_fields_removed", ep, status, tuple(removed)))
                 continue
+            else:
+                raise ValueError(f"unknown change label {label!r} on {ep}")
             changes = tuple(f"+{v}" for v in added) + tuple(f"-{v}" for v in removed)
             items.append(Item(kind, ep, label, changes))
     for key, (added, removed) in result["changed_enums"].items():
@@ -628,6 +662,8 @@ def _describe(item: Item) -> str:
         "response_content_types": f"{subject} {item.detail} changed: {values}",
         "response_fields_added": f"{subject} response {item.detail} fields added: {values}",
         "response_fields_removed": f"{subject} response {item.detail} fields removed: {values}",
+        "response_headers_added": f"{subject} response {item.detail} headers added: {values}",
+        "response_headers_removed": f"{subject} response {item.detail} headers removed: {values}",
         "enum_members_added": f"{subject} gained {values}",
         "enum_members_removed": f"{subject} lost {values}",
         "enum_added": f"new enum {subject}: {values}",

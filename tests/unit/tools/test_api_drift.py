@@ -951,3 +951,110 @@ def test_query_methods_take_every_query_param_in_the_snapshot():
         and impact._query_argument(endpoint, param.removeprefix("query.")) is None
     }
     assert not missing
+
+
+# ---- response headers ----
+
+
+def _with_chat_header(name: str, header: dict[str, Any] | None = None) -> dict[str, Any]:
+    spec = copy.deepcopy(BASE_SPEC)
+    ok = spec["components"]["responses"]["ChatOk"]
+    ok.setdefault("headers", {})[name] = header or {"schema": {"type": "string"}}
+    return spec
+
+
+def test_summary_records_success_response_header_names_lowercased():
+    spec = _with_chat_header("X-Venice-Ignored-Parameters")
+    spec["paths"]["/chat/completions"]["post"]["responses"]["400"]["headers"] = {
+        "X-Error-Only": {"schema": {"type": "string"}}
+    }
+    chat = drift.summarize(spec)["endpoints"]["POST /chat/completions"]
+    assert chat["responses"]["200"]["headers"] == ["x-venice-ignored-parameters"]
+    assert "400" not in chat["responses"]
+
+
+def test_summary_follows_a_ref_to_a_component_header():
+    spec = copy.deepcopy(BASE_SPEC)
+    spec["components"]["headers"] = {
+        "Mode": {"schema": {"type": "string", "enum": ["ignore", "reject"]}}
+    }
+    spec["components"]["responses"]["ChatOk"]["headers"] = {
+        "X-Mode": {"$ref": "#/components/headers/Mode"}
+    }
+    summary = drift.summarize(spec)
+    assert summary["endpoints"]["POST /chat/completions"]["responses"]["200"]["headers"] == [
+        "x-mode"
+    ]
+    key = "POST /chat/completions response.200 header.x-mode"
+    assert summary["enums"][key] == ['"ignore"', '"reject"']
+
+
+def test_a_casing_only_header_change_is_not_drift(tmp_path):
+    snapshot = _snapshot_of(tmp_path, _with_chat_header("X-Request-Id"))
+    assert _run(tmp_path, snapshot, _with_chat_header("x-request-id")) == 0
+
+
+def test_new_response_header_needs_review(tmp_path):
+    spec = _with_chat_header("x-venice-ignored-parameters")
+    code, report, title = _report(tmp_path, spec)
+    assert code == 1
+    review = _section(report, "Review")
+    assert (
+        "`POST /chat/completions` response 200 headers added: `x-venice-ignored-parameters`"
+        in review
+    ), report
+    assert "response header" in review
+    assert "`x-venice-ignored-parameters`" not in _section(report, "No SDK change")
+    assert title == "Venice API drift: 1 to review"
+
+
+def test_removed_response_header_needs_review(tmp_path):
+    base = _with_chat_header("x-venice-ignored-parameters")
+    code, report, title = _report(tmp_path, copy.deepcopy(BASE_SPEC), base)
+    assert code == 1
+    review = _section(report, "Review")
+    assert (
+        "`POST /chat/completions` response 200 headers removed: `x-venice-ignored-parameters`"
+        in review
+    ), report
+    assert "accessor may read this header" in review
+    assert title == "Venice API drift: 1 to review"
+
+
+def test_new_value_on_a_response_header_enum_needs_review(tmp_path):
+    base = _with_chat_header("x-mode", {"schema": {"type": "string", "enum": ["ignore", "reject"]}})
+    spec = _with_chat_header(
+        "x-mode", {"schema": {"type": "string", "enum": ["ignore", "reject", "warn"]}}
+    )
+    _, report, title = _report(tmp_path, spec, base)
+    review = _section(report, "Review")
+    assert '`POST /chat/completions response.200 header.x-mode` gained `"warn"`' in review, report
+    assert "response header" in review
+    assert title == "Venice API drift: 1 to review"
+
+
+def test_header_changes_land_in_exactly_one_group():
+    base = _with_chat_header("x-old")
+    spec = _with_chat_header("x-new", {"schema": {"type": "string", "enum": ["a"]}})
+    result = drift.diff(drift.summarize(base), drift.summarize(spec))
+    items, note = drift.classify(result, spec)
+    assert not note
+    kinds = sorted(item.kind for item in items)
+    assert kinds == ["enum_added", "response_headers_added", "response_headers_removed"]
+    assert all(item.group == drift.REVIEW and item.reason for item in items)
+
+
+def test_removed_value_on_a_response_header_enum_needs_review(tmp_path):
+    base = _with_chat_header("x-mode", {"schema": {"type": "string", "enum": ["ignore", "reject"]}})
+    spec = _with_chat_header("x-mode", {"schema": {"type": "string", "enum": ["ignore"]}})
+    _, report, _ = _report(tmp_path, spec, base)
+    review = _section(report, "Review")
+    assert '`POST /chat/completions response.200 header.x-mode` lost `"reject"`' in review, report
+    assert "removed response header values" in review
+
+
+def test_committed_snapshot_tracks_response_headers():
+    data = json.loads(drift.DEFAULT_SNAPSHOT.read_text(encoding="utf-8"))
+    responses = [r for ep in data["endpoints"].values() for r in ep["responses"].values()]
+    assert all(isinstance(r.get("headers"), list) for r in responses)
+    assert any(r["headers"] for r in responses)

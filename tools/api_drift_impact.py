@@ -325,7 +325,7 @@ def _accepts(leaves: list[Any], value: Any) -> bool:
 @dataclasses.dataclass(frozen=True)
 class Usage:
     endpoint: str
-    where: str  # "body", "response" or "parameter"
+    where: str  # "body", "response", "response_header" or "parameter"
     path: str
     # For a parameter, where it goes: ``query.type``, ``path.id``, ``header.X``.
     param: str = ""
@@ -400,6 +400,12 @@ def enum_usages(spec: dict[str, Any]) -> dict[str, list[Usage]]:
                         usage = Usage(endpoint, "response", "")
                         key = f"{endpoint} response.{status}"
                         walk(media.get("schema"), key, "", usage, frozenset(), 0)
+                for name, raw_header in ((response or {}).get("headers") or {}).items():
+                    header, _ = drift._deref(raw_header, spec, frozenset())
+                    if isinstance(header, dict):
+                        usage = Usage(endpoint, "response_header", "", param=str(name).lower())
+                        key = drift.response_header_key(endpoint, str(status), str(name))
+                        walk(header.get("schema"), key, "", usage, frozenset(), 0)
     return out
 
 
@@ -615,6 +621,15 @@ def _classify_enum_added(item: drift.Item, usages: dict[str, list[Usage]]) -> dr
                 )
             )
             continue
+        if usage.where == "response_header":
+            verdicts.append(
+                (
+                    drift.REVIEW,
+                    f"Used by response header `{usage.param}` on {usage.endpoint}; "
+                    "an SDK accessor may parse its values",
+                )
+            )
+            continue
         if usage.where == "parameter":
             location = usage.param or "parameter"
             if not location.startswith("query.") or usage.endpoint not in QUERY_METHODS:
@@ -673,6 +688,10 @@ def _classify_enum_removed(item: drift.Item, usages: dict[str, list[Usage]]) -> 
     found = usages.get(item.subject, [])
     if found and all(u.where == "response" for u in found):
         return _with(item, drift.NO_CHANGE, "Only response fields use it")
+    if found and all(u.where == "response_header" for u in found):
+        return _with(
+            item, drift.REVIEW, "An SDK accessor may expect the removed response header values"
+        )
     return _with(item, drift.REVIEW, "The SDK may still allow or send the removed values")
 
 
@@ -699,6 +718,18 @@ def classify(items: list[drift.Item], spec: dict[str, Any]) -> list[drift.Item]:
             )
         elif item.kind == "response_fields_removed":
             out.append(_with(item, drift.REVIEW, "An SDK response model may require these fields"))
+        elif item.kind == "response_headers_added":
+            out.append(
+                _with(
+                    item,
+                    drift.REVIEW,
+                    "No SDK response header accessor is checked; consider exposing the header",
+                )
+            )
+        elif item.kind == "response_headers_removed":
+            out.append(
+                _with(item, drift.REVIEW, "An SDK response header accessor may read this header")
+            )
         elif item.kind in ("enum_members_added", "enum_added"):
             out.append(_classify_enum_added(item, usages))
         elif item.kind in ("enum_members_removed", "enum_removed"):
