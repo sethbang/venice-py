@@ -197,13 +197,14 @@ async def removed_model_lifecycle(current_model: str) -> bool:
 
     1. **Active**: routable, returns ``200``.
     2. **Deprecated (notice period)**: the model stays available, though possibly
-       with reduced capacity. Responses carry a deprecation warning, which the SDK
-       reads from the ``x-venice-model-deprecation-*`` headers into
-       ``response.deprecation_info``.
+       with reduced capacity. Responses carry deprecation headers, which the SDK
+       reads into ``response.deprecation_info``: the warning, the retirement date
+       (``removes_at``) and the model to migrate to (``replacement_model_id``).
     3. **Past its sunset date**: requests normally route to a model of similar
        processing power at the same or lower price, so a stale ID can keep working
-       on a different model. Compare ``response.model`` with the ID you asked for if
-       that matters to you.
+       on a different model. The response still carries ``deprecation_info``; on a
+       chat response, ``response.model == deprecation_info.replacement_model_id``
+       shows the replacement served it.
     4. **Routing not possible (410 Gone)**: the SDK maps this to
        :class:`ModelGoneError`. This is the "migrate to a replacement" signal.
 

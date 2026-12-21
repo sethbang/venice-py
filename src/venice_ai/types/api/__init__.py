@@ -378,6 +378,7 @@ from .web3 import (
 from .x402 import (
     X402BalanceData,
     X402BalanceResponse,
+    X402Settlement,
     X402TopUpData,
     X402TopUpResponse,
     X402Transaction,
@@ -561,6 +562,7 @@ __all__ = [
     # From x402 module
     "X402BalanceData",
     "X402BalanceResponse",
+    "X402Settlement",
     "X402TopUpData",
     "X402TopUpResponse",
     "X402Transaction",

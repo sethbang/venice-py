@@ -12,7 +12,8 @@ them straight off ``client.models.list(...)`` and the per-model lookups
   a typed top-level field (mirrors ``model_spec.availableContextTokens``).
 - ``model_spec.deprecation`` (:class:`ModelDeprecation`) — ``startsAt`` /
   ``removesAt`` lifecycle instants, ``replacementModelId`` (where to migrate),
-  and ``autoRemap`` (whether Venice silently re-routes the retired ID).
+  and ``autoRemap`` (whether Venice re-routes the retired ID; the response then
+  carries ``deprecation_info.replacement_model_id``).
 - Text capabilities — ``reasoningEffortOptions`` / ``defaultReasoningEffort``
   tell you which ``reasoning_effort`` values a model accepts *before* you send
   one, instead of guessing.

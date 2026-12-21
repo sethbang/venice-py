@@ -39,7 +39,7 @@ Six fields: model, three token counts, balance, request_id. With those, you can 
 | `latency_ms` | wrap with timing | SLO / dashboard input |
 | `retry_attempts` | from your retry wrapper | Detect chronic transient failures |
 
-For STREAMING responses, the same fields live on `stream.final_response` (populated by `collect_with_deltas()` or `collect()`, NOT by `text_deltas()`).
+For STREAMING responses, only the body fields survive: `model` and the token counts live on `stream.final_response` (populated by `collect_with_deltas()` or `collect()`, NOT by `text_deltas()`). The header-backed fields (`balance_usd`, `request_id`, `deprecated`) are `None` there, because a streamed response keeps no headers. Deprecation alerting therefore needs a non-streaming call somewhere in the workload, such as a periodic health check against the same model.
 
 ## Structured logging libraries
 
@@ -124,15 +124,17 @@ Useful if your agent calls Venice from inside a larger flow (HTTP request → DB
 
 ## Deprecation alerting
 
-`response.deprecation_info.is_deprecated == True` should be a high-signal alert, not a debug log. Models get retired; if your code is still hitting one, you have weeks (not months) before it stops working:
+`response.deprecation_info.is_deprecated == True` should be a high-signal alert, not a debug log. Models get retired; if your code is still hitting one, you have weeks (not months) before it either fails with `ModelGoneError` or, where Venice remaps the ID, is quietly served by a different model:
 
 ```python
-if response.deprecation_info and response.deprecation_info.is_deprecated:
+info = response.deprecation_info
+if info and info.is_deprecated:
     log.warning(
         "venice.deprecated_model",
         model=response.model,
-        warning=response.deprecation_info.warning,
-        sunset=response.deprecation_info.date,
+        replacement=info.replacement_model_id,  # where to migrate
+        retires=info.removes_at,                # None once retired, or when unscheduled
+        warning=info.warning,
     )
     # Optional: page if a critical workload is using a deprecated model
     if kwargs.get("model") in CRITICAL_MODELS:

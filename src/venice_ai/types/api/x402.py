@@ -5,9 +5,13 @@ Covers the three ``/x402/*`` endpoints: ``balance``, ``top-up``, and
 ``transactions``. All responses follow a ``{success, data}`` envelope.
 """
 
+import base64
+import json
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from ...core.models.common import VeniceBaseModel
 
 
 class X402BalanceData(BaseModel):
@@ -49,11 +53,51 @@ class X402TopUpData(BaseModel):
     paymentId: str = Field(..., description="Server-assigned payment identifier.")
 
 
-class X402TopUpResponse(BaseModel):
+class X402Settlement(BaseModel):
+    """The x402 settlement result of a top-up, from the ``PAYMENT-RESPONSE`` header."""
+
+    model_config = ConfigDict(extra="allow")
+
+    success: bool | None = Field(default=None, description="Whether the payment settled.")
+    network: str | None = Field(default=None, description="Network the payment settled on.")
+    payer: str | None = Field(default=None, description="Address that paid.")
+    transaction: str | None = Field(
+        default=None, description="On-chain transaction of the settlement."
+    )
+
+
+class X402TopUpResponse(VeniceBaseModel):
     model_config = ConfigDict(extra="allow")
 
     success: Literal[True]
     data: X402TopUpData
+
+    @property
+    def settlement(self) -> X402Settlement | None:
+        """The settlement result Venice sends in the ``PAYMENT-RESPONSE`` header.
+
+        Base64-encoded JSON (``success``, ``network``, ``payer``,
+        ``transaction``) as the API documents it, decoded here; padded,
+        unpadded and URL-safe base64 are accepted. ``None`` when the header is absent or
+        cannot be decoded, and when the response has no headers.
+        """
+        headers = self.headers
+        raw = headers.get("payment-response") if headers else None
+        if not raw:
+            return None
+        text = raw.strip()
+        padded = text + "=" * (-len(text) % 4)
+        try:
+            raw_bytes = base64.b64decode(padded.replace("-", "+").replace("_", "/"), validate=True)
+            decoded = json.loads(raw_bytes)
+        except (ValueError, TypeError):
+            return None
+        if not isinstance(decoded, dict):
+            return None
+        try:
+            return X402Settlement.model_validate(decoded)
+        except ValidationError:
+            return None
 
 
 class X402Transaction(BaseModel):

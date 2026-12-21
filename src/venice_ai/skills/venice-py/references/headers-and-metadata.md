@@ -98,22 +98,30 @@ Fields:
 
 ```python
 class DeprecationInfo:
-    warning:       str | None        # human-readable explanation
-    date:          datetime | None   # parsed sunset datetime (None if absent)
-    # is_deprecated -> @property: True if warning or date is set
+    warning:              str | None       # human-readable explanation
+    date:                 datetime | None  # deprecation date, or the date a retired model was retired
+    deprecated:           bool             # x-venice-deprecated: true
+    replacement_model_id: str | None       # the model to migrate to (x-venice-deprecated-replacement)
+    removes_at:           datetime | None  # retirement date (Sunset); None once a retired model is remapped
+    starts_at:            datetime | None  # deprecation start (Deprecation), only when Venice sets one
+    # is_deprecated -> @property: True if deprecated, warning, date or replacement_model_id is set
 ```
 
 Models get retired. Log `deprecation_info` to find out from your logs, not your error budget:
 
 ```python
-if response.deprecation_info and response.deprecation_info.is_deprecated:
+info = response.deprecation_info
+if info and info.is_deprecated:
     log.warning(
         "venice.deprecated_model",
         model=response.model,
-        warning=response.deprecation_info.warning,
-        sunset=response.deprecation_info.date,
+        replacement=info.replacement_model_id,
+        retires=info.removes_at,
+        warning=info.warning,
     )
 ```
+
+Once a model is retired, Venice may route requests for it to the replacement instead of rejecting them (the catalog's `deprecation.autoRemap` says whether it will); without a remap the request fails with `ModelGoneError`. A remapped response carries the same headers. On a chat response, `response.model == info.replacement_model_id` means a remap happened, so the output came from a different model than you asked for. Inequality does not rule it out, because `response.model` is not always spelled like the public ID. `removes_at` is `None` in that case, but also when no retirement date is set, so don't use it to tell the two apart.
 
 Pair with `client.models.resolve_*()` so your code doesn't break when the model retires — the resolver picks a successor automatically.
 

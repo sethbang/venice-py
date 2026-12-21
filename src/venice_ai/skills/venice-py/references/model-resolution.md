@@ -414,7 +414,7 @@ dep = spec.deprecation
 if dep:
     print(dep.replacementModelId)            # where to migrate, when one exists
     print(dep.startsAt, dep.removesAt)       # ISO 8601: warnings active / dropped from GET /models
-    print(dep.autoRemap)                     # True ⇒ Venice silently re-routes the retired ID
+    print(dep.autoRemap)                     # True ⇒ Venice re-routes the retired ID (flagged in deprecation_info)
 ```
 
 | Field | Lives on | Meaning |

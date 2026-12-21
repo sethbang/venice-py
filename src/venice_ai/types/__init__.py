@@ -361,6 +361,7 @@ from .api import (
     # From x402 module - Wallet billing
     X402BalanceData,
     X402BalanceResponse,
+    X402Settlement,
     X402TopUpData,
     X402TopUpResponse,
     X402Transaction,
@@ -723,6 +724,7 @@ __all__ = [
     # From x402 module - Wallet billing
     "X402BalanceData",
     "X402BalanceResponse",
+    "X402Settlement",
     "X402TopUpData",
     "X402TopUpResponse",
     "X402Transaction",

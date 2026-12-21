@@ -288,9 +288,16 @@ response = await client.chat.completions.create(...)
 if response.response_rate_limits:
     print(f"Remaining: {response.response_rate_limits.remaining_requests}")
 
-# Deprecation warnings
-if response.deprecation_info and response.deprecation_info.is_deprecated:
-    print(f"Warning: {response.deprecation_info.warning}")
+# Deprecation warnings, with the model to migrate to and its retirement date.
+# Venice may serve a request for a retired model with its replacement; then
+# response.model equals replacement_model_id (unequal doesn't rule it out).
+info = response.deprecation_info
+if info and info.is_deprecated:
+    print(f"Warning: {info.warning}")
+    if info.replacement_model_id:
+        print(f"Migrate to: {info.replacement_model_id}")
+    if info.removes_at:
+        print(f"Retires at: {info.removes_at:%Y-%m-%d}")
 
 # What this API key could still spend before the request: the lesser of
 # the account balance and the key's remaining consumption limit. For the
@@ -478,6 +485,11 @@ you pay: it is a check that raises `ValueError` before signing when it differs
 from that amount, in either direction. Both refuse a requirement whose asset is
 not USDC. Neither verifies the recipient, because the SDK has no list of Venice's
 addresses to compare `payTo` with.
+
+Each top-up method returns an `X402TopUpResponse`. Its `settlement` property
+decodes the `PAYMENT-RESPONSE` header the API documents into `success`, `network`, `payer` and
+`transaction`, the on-chain transaction that paid for the credit. It is `None`
+when the header is missing or cannot be decoded.
 
 `top_up_with_solana` reads the chain through a Solana RPC. A failure there raises
 `RuntimeError` with the RPC method and any HTTP status, and leaves out the RPC URL,

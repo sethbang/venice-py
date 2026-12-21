@@ -138,11 +138,13 @@ Manual-track variant + rollover semantics + no-helpers `response.balance_info.us
 Models get retired. Log `response.deprecation_info` so you find out from your logs, not your error budget:
 
 ```python
-if response.deprecation_info and response.deprecation_info.is_deprecated:
+info = response.deprecation_info
+if info and info.is_deprecated:
     log.warning(
         "venice.deprecated_model",
-        warning=response.deprecation_info.warning,
-        sunset_date=response.deprecation_info.date,
+        replacement=info.replacement_model_id,
+        retires=info.removes_at,
+        warning=info.warning,
     )
 ```
 

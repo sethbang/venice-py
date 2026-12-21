@@ -393,6 +393,13 @@ async def solana_top_up() -> bool | None:
     print(f"      Credited:    ${data.amountCredited:,.4f}")
     print(f"      New balance: ${data.newBalance:,.4f}")
     print(f"      Payment ID:  {data.paymentId}")
+    # Informational: the API documents a PAYMENT-RESPONSE header on a top-up,
+    # decoded here, but its absence is not treated as a failure.
+    settlement = result.settlement
+    if settlement is not None:
+        print(f"      Settlement:  {settlement.transaction} on {settlement.network}")
+    else:
+        print("      Settlement:  (no decodable PAYMENT-RESPONSE header)")
     checks = {
         "a positive amount was credited": data.amountCredited > 0,
         # Base58 is case-sensitive, so this is an exact match.

@@ -69,15 +69,70 @@ class RateLimitInfo(VeniceBaseModel):
 
 
 class DeprecationInfo(VeniceBaseModel):
-    """Model deprecation information from response headers."""
+    """Model deprecation information from response headers.
 
-    warning: str | None = Field(default=None, description="Deprecation warning message")
-    date: datetime | None = Field(default=None, description="Date when model will be deprecated")
+    Venice sends these headers when the requested model is scheduled for
+    retirement. Once a model is retired, Venice may route requests for it to
+    its replacement (``ModelDeprecation.autoRemap`` in the catalog says
+    whether it will); such a response carries the same headers. Without a
+    remap, the request fails with :class:`~venice_ai.exceptions.ModelGoneError`.
+    On a chat response,
+    ``response.model == replacement_model_id`` means the replacement served
+    the request. The reverse does not hold: ``response.model`` is not always
+    spelled like the public model ID, so inequality does not rule a remap out.
+    """
+
+    warning: str | None = Field(
+        default=None,
+        description="Deprecation warning message (``x-venice-model-deprecation-warning``)",
+    )
+    date: datetime | None = Field(
+        default=None,
+        description=(
+            "Date the model is scheduled for deprecation, or the date it was retired "
+            "(``x-venice-model-deprecation-date``)"
+        ),
+    )
+    deprecated: bool = Field(
+        default=False,
+        description=(
+            "Whether Venice sent ``x-venice-deprecated: true``. Use ``is_deprecated`` "
+            "to check for any deprecation signal."
+        ),
+    )
+    replacement_model_id: str | None = Field(
+        default=None,
+        description=(
+            "Model ID to migrate to, or the model that served a request for a retired "
+            "model (``x-venice-deprecated-replacement``). For a model still in the "
+            "catalog, compare ``ModelDeprecation.replacementModelId``."
+        ),
+    )
+    removes_at: datetime | None = Field(
+        default=None,
+        description=(
+            "When the model is scheduled for retirement, read as-is from ``Sunset``. "
+            "``None`` when a retired model was remapped, and when no retirement date "
+            "is set."
+        ),
+    )
+    starts_at: datetime | None = Field(
+        default=None,
+        description=(
+            "When deprecation starts or started (``Deprecation``, sent only when the "
+            "model has an explicit deprecation start date)"
+        ),
+    )
 
     @property
     def is_deprecated(self) -> bool:
         """Check if the model has deprecation information."""
-        return self.warning is not None or self.date is not None
+        return (
+            self.deprecated
+            or self.warning is not None
+            or self.date is not None
+            or self.replacement_model_id is not None
+        )
 
 
 # ============================================================================
