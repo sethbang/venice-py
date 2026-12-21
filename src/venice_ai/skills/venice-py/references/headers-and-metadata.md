@@ -14,6 +14,8 @@ Sourced from `VeniceBaseModel` in `src/venice_ai/core/models/base.py`. Every Ven
 
 All five return `None` when the relevant headers are absent. **Always null-check before accessing nested attributes.**
 
+Chat responses add a sixth, `ChatCompletionResponse.ignored_parameters`; see below.
+
 ## `headers`
 
 ```python
@@ -138,22 +140,40 @@ if pi and pi.page < pi.total_pages:
 > `X402TransactionsPagination` with `limit` / `offset` / `hasMore` (not
 > `pagination_info`). Loop with `offset += limit` while `resp.data.pagination.hasMore`.
 
-## Streaming responses — same surface via `final_response`
+## Streaming responses — no header metadata
 
-For `client.chat.completions.stream(...)`, the metadata properties live on `stream.final_response`, populated only after `collect_with_deltas()` or `collect()` finishes (NOT after `text_deltas()`):
+A streamed response carries no response headers. `stream.final_response` is assembled from the chunks after `collect_with_deltas()` or `collect()` finishes (NOT after `text_deltas()`), so it has the body fields, such as `usage`, but every header-backed property on it is `None`: `headers`, `request_id`, `response_rate_limits`, `balance_info`, `deprecation_info`, `pagination_info` and `ignored_parameters`. The same holds for E2EE responses, which are always assembled from a stream.
 
 ```python
 async with stream:
     async for delta in stream.collect_with_deltas():
         ...
-    if stream.final_response:
-        if stream.final_response.deprecation_info:
-            log.warning(...)
-        if stream.final_response.balance_info:
-            log.info(f"key_spendable_before_call=${stream.final_response.balance_info.usd}")
+    if stream.final_response and stream.final_response.usage:
+        log.info(f"tokens={stream.final_response.usage.total_tokens}")
 ```
 
-See `streaming.md` for why `text_deltas()` doesn't populate `final_response`.
+When you need header metadata, such as balance or deprecation warnings, make a non-streaming call. See `streaming.md` for why `text_deltas()` doesn't populate `final_response`.
+
+## `ignored_parameters` (chat only)
+
+`ChatCompletionResponse.ignored_parameters` is `list[str] | None`: the top-level request parameters Venice did not recognize and ignored, parsed from the `x-venice-ignored-parameters` header. `chat.completions.create()` sends a keyword argument it does not declare as given, so a misspelled one lands here instead of raising:
+
+```python
+response = await client.chat.completions.create(
+    model=model, messages=messages, temprature=0.2  # misspelled
+)
+if response.ignored_parameters:
+    log.warning("venice ignored %s", response.ignored_parameters)  # ['temprature']
+```
+
+- `[]` when the header is absent. Venice lists at most 20 names, and only names made of letters, digits, `_`, `.` and `-`, so `[]` does not prove nothing was ignored.
+- `None` when the response did not come directly from an HTTP response: streamed and E2EE responses, and responses rebuilt from data.
+
+To have Venice reject unknown chat parameters instead, set the request header on the client. The API documents the rejection as HTTP 400, which the SDK raises as `InvalidRequestError`:
+
+```python
+client = VeniceClient(headers={"x-venice-unknown-parameters": "reject"})
+```
 
 ## Why `_response` is private
 
@@ -163,6 +183,8 @@ The raw `aiohttp.ClientResponse` (or equivalent) is on `response._response` for 
 
 - **Treating a property as required**: `response.balance_info.usd` raises `AttributeError` when `balance_info` is `None`. Always null-check.
 - **Assuming `balance_info.usd` is the cost of THIS call, or the account balance**: it's what the key could spend before the call. Compute deltas between responses; read the account balance from `client.billing.get_balance()`.
+- **Expecting a typo'd chat kwarg to raise**: `create()` sends unknown kwargs as given and Venice ignores them by default. Check `response.ignored_parameters`, or opt in to `x-venice-unknown-parameters: reject`.
+- **Reading header metadata from `stream.final_response`**: it is always `None` there, because streamed responses keep no headers. Use a non-streaming call when you need it.
 - **Trying to read `final_response.usage` after `text_deltas()`**: doesn't populate. See `streaming.md`.
 
 ## Related references

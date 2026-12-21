@@ -1328,7 +1328,8 @@
         "body.venice_parameters.strip_thinking_response",
         "body.venice_parameters.web_search_provider",
         "body.verbosity",
-        "header.Accept-Encoding"
+        "header.Accept-Encoding",
+        "header.x-venice-unknown-parameters"
       ],
       "request_content_types": [
         "application/json"
@@ -2470,6 +2471,10 @@
     "POST /augment/text-parser body.response_format": [
       "\"json\"",
       "\"text\""
+    ],
+    "POST /chat/completions header.x-venice-unknown-parameters": [
+      "\"ignore\"",
+      "\"reject\""
     ],
     "POST /chat/completions response.200.choices[].finish_reason": [
       "\"content_filter\"",
