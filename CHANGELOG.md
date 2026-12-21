@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.19.0] - 2026-12-21
+
+Responses now name the model that replaces a deprecated one and the date it is retired, chat responses list the request parameters Venice ignored, streamed chat responses and binary images carry their response headers, and x402 top-ups report their on-chain settlement. Nothing is removed. Binary image results are now `ImageBytes`, a `bytes` subclass, so existing code keeps working. `X402TopUpResponse` now validates assignment and compares the attached response in `==`; see **Changed**.
+
 ### Added
 
 - **`DeprecationInfo` carries the replacement model and the retirement date.** `response.deprecation_info` now reads the rest of Venice's model-deprecation headers: `replacement_model_id` (`x-venice-deprecated-replacement`), `removes_at` (`Sunset`), `starts_at` (`Deprecation`) and `deprecated` (`x-venice-deprecated`). It is also built when only `x-venice-deprecated` or the replacement header is present. Venice may serve a request for a retired model with its replacement, and such a response carries the same headers; on a chat response, `response.model == deprecation_info.replacement_model_id` shows that happened, though inequality does not rule it out. `Deprecation` was not seen in a live response, so `starts_at` follows the API's documentation.
@@ -1578,7 +1582,8 @@ _Initial public release. No retroactive release notes documented._
 
 **Note**: This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format. For detailed technical information about any changes, please refer to the git commit history or the linked source files.
 
-[Unreleased]: https://github.com/sethbang/venice-py/compare/v2.18.0...HEAD
+[Unreleased]: https://github.com/sethbang/venice-py/compare/v2.19.0...HEAD
+[2.19.0]: https://github.com/sethbang/venice-py/compare/v2.18.0...v2.19.0
 [2.18.0]: https://github.com/sethbang/venice-py/compare/v2.17.0...v2.18.0
 [2.17.0]: https://github.com/sethbang/venice-py/compare/v2.16.0...v2.17.0
 [2.16.0]: https://github.com/sethbang/venice-py/compare/v2.15.0...v2.16.0
