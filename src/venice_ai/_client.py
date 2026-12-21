@@ -1660,6 +1660,7 @@ class VeniceClient:
         params: dict[str, Any] | None = None,
         cast_to: type[_ModelT],
         timeout: float | aiohttp.ClientTimeout | None = None,
+        on_response: Callable[[Any], None] | None = None,
     ) -> AsyncIterator[_ModelT]:
         """
         Makes a streaming HTTP request to the Venice AI API.
@@ -1675,6 +1676,8 @@ class VeniceClient:
             params: Query parameters for the request.
             cast_to: The Pydantic model to cast each event to.
             timeout: The timeout for the request.
+            on_response: Called with the HTTP response once it arrives, before
+                the first event is read, so a stream can expose its headers.
 
         Yields:
             An asynchronous iterator of Pydantic models.
@@ -1688,6 +1691,8 @@ class VeniceClient:
             params=params,
             timeout=timeout,
         )
+        if on_response is not None:
+            on_response(response)
 
         # Process the response as a streaming iterator
         # For SSE (Server-Sent Events), we need to read line by line

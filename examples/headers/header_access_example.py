@@ -284,6 +284,25 @@ def _check_accessors(response, headers: dict[str, str], expect_tokens: bool) -> 
                 "x-venice-model-deprecation-warning is set but deprecation_info missed it"
             )
 
+    raw_replacement = headers.get("x-venice-deprecated-replacement")
+    if raw_replacement:
+        deprecation = response.deprecation_info
+        parsed_replacement = deprecation.replacement_model_id if deprecation else None
+        if parsed_replacement != raw_replacement:
+            problems.append(
+                f"x-venice-deprecated-replacement={raw_replacement!r} but "
+                f"deprecation_info.replacement_model_id={parsed_replacement!r}"
+            )
+
+    if (headers.get("x-venice-deprecated") or "").strip().lower() == "true":
+        deprecation = response.deprecation_info
+        if deprecation is None or not deprecation.deprecated:
+            problems.append("x-venice-deprecated is true but deprecation_info.deprecated is not")
+        elif headers.get("sunset") and deprecation.removes_at is None:
+            problems.append(
+                f"Sunset={headers.get('sunset')!r} but deprecation_info.removes_at is None"
+            )
+
     raw_version = headers.get("x-venice-version")
     if raw_version is None:
         problems.append("x-venice-version header missing")
@@ -379,6 +398,10 @@ def demonstrate_response_headers(response, response_type: str, *, expect_tokens:
             print(f"   Message: {deprecation.warning}")
         if deprecation.date:
             print(f"   Date: {deprecation.date}")
+        if deprecation.replacement_model_id:
+            print(f"   Migrate to: {deprecation.replacement_model_id}")
+        if deprecation.removes_at:
+            print(f"   Retires at: {deprecation.removes_at}")
     else:
         print("✅ No deprecation warnings")
 
@@ -467,9 +490,11 @@ if response.response_rate_limits:
 # Check for model deprecation
 image_model = await client.models.resolve_image()
 response = await client.image.create(model=image_model, ...)
-if response.deprecation_info and response.deprecation_info.is_deprecated:
-    print(f"Model deprecated: {response.deprecation_info.warning}")
-    # Switch to alternative model
+info = response.deprecation_info
+if info and info.is_deprecated:
+    print(f"Model deprecated: {info.warning}")
+    if info.replacement_model_id:
+        print(f"Migrate to {info.replacement_model_id}, retiring {info.removes_at}")
         """,
         ),
         (

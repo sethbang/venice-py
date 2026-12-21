@@ -10,7 +10,7 @@ resolved at runtime via lazy imports inside each property method.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Self, TypeVar, overload
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
@@ -32,6 +32,31 @@ _T = TypeVar("_T")
 def _fold(key: Any) -> Any:
     """Lowercase a header name, leaving anything that is not a string as it is."""
     return key.lower() if isinstance(key, str) else key
+
+
+class HeaderSnapshot:
+    """A copy of a response's headers, kept in place of the response itself.
+
+    Attached as ``_response`` where only the headers are needed later: unlike an
+    ``aiohttp.ClientResponse`` it holds no body and no connection, and it can be
+    pickled and deep-copied. Repeated header lines stay separate, as on the
+    response.
+    """
+
+    __slots__ = ("headers",)
+
+    def __init__(self, headers: Any) -> None:
+        from multidict import CIMultiDict  # lazy
+
+        self.headers: CIMultiDict[str] = CIMultiDict(headers)
+
+    @classmethod
+    def of(cls, response: Any) -> HeaderSnapshot | None:
+        """Copy *response*'s headers, or ``None`` when it has none that can be copied."""
+        try:
+            return cls(response.headers)
+        except (AttributeError, TypeError, ValueError):
+            return None
 
 
 class CaseInsensitiveHeaders(dict[str, str]):
@@ -98,6 +123,33 @@ class CaseInsensitiveHeaders(dict[str, str]):
 # ============================================================================
 # Base Models
 # ============================================================================
+
+
+def _parse_http_date(value: str | None) -> datetime | None:
+    """Parse an HTTP date such as ``Wed, 23 Dec 2026 00:00:00 GMT``; ``None`` if invalid."""
+    if not value:
+        return None
+    from email.utils import parsedate_to_datetime
+
+    try:
+        parsed = parsedate_to_datetime(value)
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+    # A ``-0000`` zone parses as naive; HTTP dates are always UTC.
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def _parse_deprecation_header(value: str | None) -> datetime | None:
+    """Parse an RFC 9745 ``Deprecation`` value (``@<unix seconds>``); ``None`` otherwise."""
+    digits = value[1:] if value else ""
+    if not value or not value.startswith("@") or not (digits.isascii() and digits.isdigit()):
+        return None
+    import datetime as dt
+
+    try:
+        return dt.datetime.fromtimestamp(int(digits), tz=dt.UTC)
+    except (OverflowError, OSError, ValueError):
+        return None
 
 
 class VeniceBaseModel(BaseModel):
@@ -186,7 +238,14 @@ class VeniceBaseModel(BaseModel):
 
     @property
     def deprecation_info(self) -> DeprecationInfo | None:
-        """Extract model deprecation information from headers."""
+        """Model deprecation information from headers.
+
+        ``None`` unless a model-specific deprecation header is present:
+        ``x-venice-model-deprecation-warning``, ``-date``,
+        ``x-venice-deprecated`` or ``x-venice-deprecated-replacement``.
+        ``Sunset`` and ``Deprecation`` only add dates, because a retired
+        endpoint sends them too, with a different meaning.
+        """
         from .headers import DeprecationInfo as _DeprecationInfo  # lazy
 
         headers = self.headers
@@ -195,15 +254,20 @@ class VeniceBaseModel(BaseModel):
 
         warning = headers.get("x-venice-model-deprecation-warning")
         date_str = headers.get("x-venice-model-deprecation-date")
+        deprecated = (headers.get("x-venice-deprecated") or "").strip().lower() == "true"
+        replacement = headers.get("x-venice-deprecated-replacement") or None
 
-        if not warning and not date_str:
+        if not warning and not date_str and not deprecated and not replacement:
             return None
 
-        # Use model_validate for proper Pydantic instantiation
         return _DeprecationInfo.model_validate(
             {
                 "warning": warning,
                 "date": self._parse_timestamp(date_str) if date_str else None,
+                "deprecated": deprecated,
+                "replacement_model_id": replacement,
+                "removes_at": _parse_http_date(headers.get("sunset")),
+                "starts_at": _parse_deprecation_header(headers.get("deprecation")),
             }
         )
 

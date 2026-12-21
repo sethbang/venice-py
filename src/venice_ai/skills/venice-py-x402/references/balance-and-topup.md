@@ -59,6 +59,8 @@ print(result.data.amountCredited, result.data.paymentId)
 4. Builds the EIP-3009 payment header via `auth.build_payment_header(...)`.
 5. Re-POSTs with the signed header; returns `X402TopUpResponse{success, data: {walletAddress, amountCredited, newBalance, paymentId}}`.
 
+`result.settlement` decodes the `PAYMENT-RESPONSE` header the API documents into `X402Settlement(success, network, payer, transaction)`, so you can log the on-chain transaction. It is `None` when the header is missing or cannot be decoded.
+
 Use this for the common case. The lower-level path below is for finer control (custom validation, alternate signing, tooling).
 
 ## Solana: `client.x402.top_up_with_solana(...)`

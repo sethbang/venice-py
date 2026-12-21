@@ -90,6 +90,7 @@ from .._resource import APIResource
 from ..helpers import detect_image_format
 from ..types.api import (
     ImageBackgroundRemoveRequest,
+    ImageBytes,
     ImageEditRequest,
     # Request models
     ImageGenerationRequest,
@@ -107,18 +108,21 @@ from ..validation.validators import validate_model_id
 logger = logging.getLogger(__name__)
 
 
-async def _read_binary_response(response: Any) -> bytes:
-    """Read the image bytes of a binary response.
+async def _read_binary_response(response: Any) -> ImageBytes:
+    """Read the image bytes of a binary response, keeping its headers.
 
     ``response.read()`` returns the whole body (or the body aiohttp already
     holds), and :func:`~venice_ai.utils.errors.read_body` maps a stalled or
     dropped transfer to :class:`~venice_ai.exceptions.APITimeoutError` /
-    :class:`~venice_ai.exceptions.APIConnectionError`. Already-read ``bytes``
-    (the multipart path) are returned as they are.
+    :class:`~venice_ai.exceptions.APIConnectionError`. Already-read bytes
+    (the multipart path) are returned as they are; the multipart helper
+    attaches the headers itself.
     """
-    if isinstance(response, bytes):
+    if isinstance(response, ImageBytes):
         return response
-    return await read_body(response)
+    if isinstance(response, bytes):
+        return ImageBytes(response)
+    return ImageBytes._with_response(await read_body(response), response)
 
 
 if TYPE_CHECKING:
@@ -160,7 +164,7 @@ class ImageJob:
         self.model: str = kwargs.get("model", "")
         self._client = client
         self._kwargs = kwargs
-        self._result: ImageGenerationResponse | bytes | None = None
+        self._result: ImageGenerationResponse | ImageBytes | None = None
         self._lock = asyncio.Lock()
 
     async def __aenter__(self) -> "ImageJob":
@@ -181,7 +185,7 @@ class ImageJob:
     def is_complete(self) -> bool:
         return self._result is not None
 
-    async def wait(self) -> ImageGenerationResponse | bytes:
+    async def wait(self) -> ImageGenerationResponse | ImageBytes:
         """Run the image generation and cache the result.
 
         Subsequent calls return the cached value without re-issuing the
@@ -366,7 +370,7 @@ class Image(APIResource["VeniceClient"]):
         width: int | None = None,
         anon_user_id: str | None = None,
         timeout: float | aiohttp.ClientTimeout | None = None,
-    ) -> bytes: ...
+    ) -> ImageBytes: ...
 
     @overload
     async def create(
@@ -397,7 +401,7 @@ class Image(APIResource["VeniceClient"]):
         width: int | None = None,
         anon_user_id: str | None = None,
         timeout: float | aiohttp.ClientTimeout | None = None,
-    ) -> ImageGenerationResponse | bytes: ...
+    ) -> ImageGenerationResponse | ImageBytes: ...
 
     async def create(
         self,
@@ -427,7 +431,7 @@ class Image(APIResource["VeniceClient"]):
         width: int | None = None,
         anon_user_id: str | None = None,
         timeout: float | aiohttp.ClientTimeout | None = None,
-    ) -> ImageGenerationResponse | bytes:
+    ) -> ImageGenerationResponse | ImageBytes:
         """
         Generate an image using Venice AI's image generation API asynchronously.
 
@@ -476,7 +480,7 @@ class Image(APIResource["VeniceClient"]):
             ``client.models.resolve_image(require_transparent_background=True)``.
             Omitted from the request when ``None``.
         :type transparent_background: Optional[bool]
-        :param return_binary: Optional. If ``True``, return raw image bytes instead of JSON response with base64 data.
+        :param return_binary: Optional. If ``True``, return the image as :class:`~venice_ai.types.api.images.ImageBytes` instead of JSON response with base64 data.
         :type return_binary: Optional[bool]
         :param safe_mode: Optional. ``True`` blurs images classified as adult
             content, ``False`` returns them unblurred. Omit to let the API key's
@@ -496,7 +500,7 @@ class Image(APIResource["VeniceClient"]):
             client's configured timeout when omitted.
         :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
 
-        :return: Response containing generated image data as base64 string, or raw image bytes if ``return_binary`` is ``True``.
+        :return: Response containing generated image data as base64 string, or, if ``return_binary`` is ``True``, the image as :class:`~venice_ai.types.api.images.ImageBytes`, a ``bytes`` subclass that also carries the response headers (``content_safety_info``, ``request_id`` and the other accessors).
 
         :raises venice_ai.exceptions.APIError: If an API error occurs during image generation.
 
@@ -667,7 +671,7 @@ class Image(APIResource["VeniceClient"]):
         enhanceCreativity: float | None = None,
         enhancePrompt: str | None = None,
         replication: float | None = None,
-    ) -> bytes:
+    ) -> ImageBytes:
         """
         Upscale an image using Venice AI's image upscaling API asynchronously.
 
@@ -689,7 +693,7 @@ class Image(APIResource["VeniceClient"]):
         :param timeout: Optional. Request timeout configuration.
         :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
 
-        :return: Raw bytes of the upscaled image.
+        :return: The upscaled image as :class:`~venice_ai.types.api.images.ImageBytes`, a ``bytes`` subclass that also carries the response headers (``content_safety_info``, ``request_id`` and the other accessors).
 
         :raises ValueError: If image path is invalid or image type is unsupported.
         :raises TypeError: If image content type is unsupported.
@@ -817,7 +821,7 @@ class Image(APIResource["VeniceClient"]):
         transparent_background: bool | None = None,
         anon_user_id: str | None = None,
         timeout: float | aiohttp.ClientTimeout | None = None,
-    ) -> bytes:
+    ) -> ImageBytes:
         """
         Edit an image based on a text prompt asynchronously.
 
@@ -882,7 +886,7 @@ class Image(APIResource["VeniceClient"]):
             the client-level default for this call only.
         :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
 
-        :return: The edited image as raw bytes.
+        :return: The edited image as :class:`~venice_ai.types.api.images.ImageBytes`, a ``bytes`` subclass that also carries the response headers (``content_safety_info``, ``request_id`` and the other accessors).
 
         :raises ValueError: If the prompt exceeds maximum length or image format is invalid.
         :raises TypeError: If image content type is unsupported.
@@ -1046,7 +1050,7 @@ class Image(APIResource["VeniceClient"]):
         image: str | bytes | BinaryIO | Path | None = None,
         image_url: str | None = None,
         anon_user_id: str | None = None,
-    ) -> bytes:
+    ) -> ImageBytes:
         """Remove background from an image (POST /image/background-remove).
 
         Remove the background from an image using AI. The image can be provided
@@ -1058,7 +1062,7 @@ class Image(APIResource["VeniceClient"]):
         :param image_url: HTTP/HTTPS URL of the image.
         :type image_url: Optional[str]
 
-        :return: PNG image bytes with transparent background.
+        :return: The PNG image with a transparent background as :class:`~venice_ai.types.api.images.ImageBytes`, a ``bytes`` subclass that also carries the response headers (``content_safety_info``, ``request_id`` and the other accessors).
 
         :raises ValueError: If neither image nor image_url is provided.
         :raises venice_ai.exceptions.APIError: If an API error occurs.
@@ -1151,7 +1155,7 @@ class Image(APIResource["VeniceClient"]):
         disable_prompt_optimization_thinking: bool | None = None,
         transparent_background: bool | None = None,
         anon_user_id: str | None = None,
-    ) -> bytes:
+    ) -> ImageBytes:
         """Edit an image using several layered inputs (POST /image/multi-edit).
 
         Composite images with a single prompt. The first image is the base;
@@ -1205,7 +1209,7 @@ class Image(APIResource["VeniceClient"]):
             GPT Image 2). Higher values can increase the request charge.
         :type quality: Optional[Literal["low", "medium", "high"]]
 
-        :return: Edited image bytes.
+        :return: The edited image as :class:`~venice_ai.types.api.images.ImageBytes`, a ``bytes`` subclass that also carries the response headers (``content_safety_info``, ``request_id`` and the other accessors).
 
         :raises ValueError: If no image is given, ``images`` is combined with
             ``image``, ``image_2`` or ``image_3``, or ``images`` is a single

@@ -122,8 +122,9 @@ NOT_FROM_SERVER.update(
     }
 )
 
-# Built by the SDK from response header values it parses and picks itself, so
-# no unknown field can reach them, but each value still comes from the server.
+# Built by the SDK from response header values. Most take only the values the
+# SDK picks out; X402Settlement decodes a JSON header and keeps unknown keys.
+# Either way each value comes from the server.
 HEADER_MODELS: tuple[str, ...] = (
     "venice_ai.core.models.headers.BalanceInfo",
     "venice_ai.core.models.headers.ContentSafetyInfo",
@@ -131,7 +132,12 @@ HEADER_MODELS: tuple[str, ...] = (
     "venice_ai.core.models.headers.ModelInfo",
     "venice_ai.core.models.headers.PaginationInfo",
     "venice_ai.core.models.headers.RateLimitInfo",
+    "venice_ai.types.api.x402.X402Settlement",
 )
+
+# Header models decoded from a JSON object the server writes, so an unknown key
+# can reach them and they must keep it, as response models do.
+JSON_HEADER_MODELS: tuple[str, ...] = ("venice_ai.types.api.x402.X402Settlement",)
 
 # Request models that appear as union arms in a response field only so that
 # instances the caller built are kept. Server data never reaches them: the
@@ -532,6 +538,13 @@ def test_header_models_take_any_server_value() -> None:
     models = [ALL_MODELS[key] for key in HEADER_MODELS]
     assert not _constraint_problems(models)
     assert not _fixed_literal_problems(models)
+
+
+@pytest.mark.parametrize("key", JSON_HEADER_MODELS)
+def test_json_header_models_keep_unknown_fields(key: str) -> None:
+    assert key in HEADER_MODELS
+    extra = ALL_MODELS[key].model_config.get("extra", "ignore")
+    assert extra == "allow", f'{key} has extra="{extra}"; set ConfigDict(extra="allow")'
 
 
 def test_exclusion_lists_are_current() -> None:
