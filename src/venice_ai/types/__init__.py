@@ -160,6 +160,7 @@ from .api import (
     EmbeddingUsage,
     ErrorDetails,
     ImageBackgroundRemoveRequest,
+    ImageBytes,
     ImageContent,
     ImageDetail,
     ImageEditRequest,
@@ -436,6 +437,7 @@ __all__ = [
     "ChatUsage",
     "ChatCompletionResponse",
     # From images module
+    "ImageBytes",
     "ImageGenerationResponse",
     "SimpleImageData",
     "SimpleImageGenerationResponse",

@@ -224,8 +224,10 @@ class APIResource(Generic[ClientT]):
                 if "image/*" in request_headers.get("Accept", "") or content_type.startswith(
                     "image/"
                 ):
-                    # Return binary data for image responses
-                    return await read_body(response)
+                    # Return binary data for image responses, with their headers
+                    from .types.api.images import ImageBytes  # lazy: avoids an import cycle
+
+                    return ImageBytes._with_response(await read_body(response), response)
                 elif content_type.startswith("text/"):
                     # Plain-text responses (augment.parse_text(response_format="text")
                     # returns text/plain) are returned as raw bytes for the caller

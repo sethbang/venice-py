@@ -41,7 +41,7 @@ async with VeniceClient() as client:
 
 Other image methods:
 - `client.image.upscale(image=..., scale=..., creativity=...)` — no `model` param
-- `client.image.edit(prompt=..., model=..., image=...)` — returns raw bytes
+- `client.image.edit(prompt=..., model=..., image=...)` — returns `ImageBytes`, a `bytes` subclass with the response headers
 - `client.image.multi_edit(prompt=..., model=..., image=..., image_2=..., image_3=..., ...)`, or `images=[...]` in place of those three to send more; the maximum is per model
 - `client.image.list_styles()` → `ImageStylesResponse` (preset catalog)
 - Background removal, batch generation, style variants — see `examples/image/`.

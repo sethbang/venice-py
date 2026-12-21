@@ -1,8 +1,8 @@
 # Image generation
 
 Sourced from `src/venice_ai/resources/image.py`. The image resource exposes 8 public methods: `create`, `submit`, `upscale`, `list_styles`, `edit`, `background_remove`, `multi_edit`, `simple_generate`. They follow the resolver-based model selection pattern, but return types differ:
-- `create` → `ImageGenerationResponse | bytes` — this is the model with the `.save()` / `.save_all()` / `.bytes()` helpers.
-- `edit`, `multi_edit`, `upscale`, `background_remove` → raw `bytes` — write them yourself; `.save()` does NOT apply.
+- `create` → `ImageGenerationResponse | ImageBytes` — this is the model with the `.save()` / `.save_all()` / `.bytes()` helpers.
+- `edit`, `multi_edit`, `upscale`, `background_remove` → `ImageBytes`, a `bytes` subclass that also carries the response headers — write them yourself; `.save()` does NOT apply.
 - `submit` → `ImageJob` (parallel-render context manager), `list_styles` → `ImageStylesResponse`, `simple_generate` → `SimpleImageGenerationResponse` (OpenAI-compat).
 
 ## `create` — text-to-image
@@ -25,7 +25,7 @@ response = await client.image.create(
     resolution=None,                         # str | None — "1K"/"2K"/"4K" tier on resolution-priced models
     quality=None,                            # "low"|"medium"|"high"|None — quality-aware models (GPT Image 2)
     transparent_background=None,             # bool | None — alpha background; png/webp only, capable models only
-    return_binary=False,                     # bool — True returns raw bytes instead of response
+    return_binary=False,                     # bool — True returns ImageBytes instead of response
     safe_mode=None,                          # bool | None — None lets the API key's safeMode decide
     seed=None,                               # int | None — for reproducibility
     steps=None,                              # int | None — diffusion steps
@@ -38,7 +38,7 @@ saved = response.save_all(Path("./out"), prefix="izakaya", overwrite=True)
 Key parameters:
 - **`num_images`** (NOT `n=`) — Venice uses `num_images`. OpenAI uses `n=`. The lint script flags `n=` if you leave it in.
 - **`response.content_policy_violation_count`** — when set, that many requested variants were dropped because the provider refused them under its content policy, so `response.images` holds fewer entries than `num_images`. `None` when nothing was dropped.
-- **`return_binary=True`** — returns `bytes` directly instead of `ImageGenerationResponse`. Useful for streaming or piping to another service without saving to disk.
+- **`return_binary=True`** — returns `ImageBytes` (a `bytes` subclass) instead of `ImageGenerationResponse`. The moderation signals come from headers: `image.content_safety_info.is_content_violation` flags a blacked-out image, and `image.content_policy_violation_count` matches the JSON field above. Useful for streaming or piping to another service without saving to disk.
 - **`format`** — request a specific output format. Default lets the model decide; many fast models return WebP.
 - **`style_preset`** — preset name from the live catalog. See `list_styles()`.
 
@@ -107,12 +107,12 @@ edited = await client.image.edit(
     transparent_background=None,             # bool | None — alpha background; capable models only
     timeout=None,                            # float seconds | aiohttp.ClientTimeout — raise for big edits
 )
-# edit() returns raw bytes — write them yourself.
+# edit() returns ImageBytes (a bytes subclass) — write them yourself.
 Path("edited.png").write_bytes(edited)
 ```
 
 `edit()` takes a single `prompt` and one `image`, and returns the edited image
-as raw `bytes`. There is no mask, strength, seed, or steps parameter; the model
+as `ImageBytes`, a `bytes` subclass. There is no mask, strength, seed, or steps parameter; the model
 edits the whole image per the prompt.
 
 **There is no `quality` on `edit()`.** `POST /image/edit` declares
@@ -154,7 +154,7 @@ image_bytes = await client.image.multi_edit(
     safe_mode=None,
     transparent_background=None,             # bool | None — same semantics as edit()
 )
-# multi_edit takes a SINGLE prompt, NOT a list of prompts. It returns raw bytes.
+# multi_edit takes a SINGLE prompt, NOT a list of prompts. It returns ImageBytes.
 Path("./out.png").write_bytes(image_bytes)
 ```
 
@@ -187,7 +187,7 @@ image_bytes = await client.image.upscale(
 Path("./upscaled.png").write_bytes(image_bytes)
 ```
 
-`upscale()` takes **no `model` argument**, returns raw `bytes`, and uses `scale`
+`upscale()` takes **no `model` argument**, returns `ImageBytes` (a `bytes` subclass), and uses `scale`
 (not `upscale_factor`). The endpoint accepts exactly `image`, `scale` and
 `creativity`. A higher `creativity` adds more detail and texture but strays
 further from the source — good for thumbnails / hero images, bad for evidence /

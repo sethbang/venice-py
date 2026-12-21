@@ -138,6 +138,7 @@ from .embeddings import (
     EmbeddingUsage,
 )
 from .images import (
+    ImageBytes,
     ImageGenerationResponse,
     ImageStylesResponse,
     SimpleImageData,
@@ -415,6 +416,7 @@ __all__ = [
     "ChatUsage",
     "ChatCompletionResponse",
     # From images module
+    "ImageBytes",
     "ImageGenerationResponse",
     "SimpleImageData",
     "SimpleImageGenerationResponse",

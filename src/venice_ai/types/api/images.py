@@ -11,9 +11,84 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ...core.models.base import CaseInsensitiveHeaders, HeaderSnapshot
 from ...core.models.common import VeniceBaseModel
+from ...core.models.headers import BalanceInfo, ContentSafetyInfo, DeprecationInfo
 from ...helpers import detect_image_format
 from .base import TimingInfo
+
+
+class ImageBytes(bytes):
+    """Image bytes from a binary image response, with the response's headers.
+
+    A ``bytes`` subclass, so it can be written, compared and passed on like
+    any ``bytes``. The header accessors read the headers of the HTTP response
+    the image came in; they are ``None`` when no response is attached. Pickling
+    and copying keep the headers; slicing gives plain ``bytes``.
+    """
+
+    _response: Any = None
+
+    @classmethod
+    def _with_response(cls, content: bytes, response: Any) -> "ImageBytes":
+        image = cls(content)
+        image._response = HeaderSnapshot.of(response)
+        return image
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        return (_restore_image_bytes, (bytes(self), self._response))
+
+    def _headers_model(self) -> VeniceBaseModel:
+        model = VeniceBaseModel()
+        model._response = self._response
+        return model
+
+    @property
+    def headers(self) -> CaseInsensitiveHeaders | None:
+        """The HTTP response headers, with names looked up in any casing."""
+        return self._headers_model().headers
+
+    @property
+    def content_safety_info(self) -> ContentSafetyInfo | None:
+        """Content-moderation flags, such as ``is_content_violation`` for a blacked-out image."""
+        return self._headers_model().content_safety_info
+
+    @property
+    def content_policy_violation_count(self) -> int | None:
+        """Requested variants the model provider refused, from ``x-venice-content-violation-count``.
+
+        The same count a JSON response carries as
+        :attr:`ImageGenerationResponse.content_policy_violation_count`; ``None``
+        when nothing was omitted or the header cannot be read.
+        """
+        headers = self.headers
+        raw = headers.get("x-venice-content-violation-count") if headers else None
+        try:
+            return int(raw) if raw is not None else None
+        except ValueError:
+            return None
+
+    @property
+    def request_id(self) -> str | None:
+        """The ``CF-RAY`` request ID, for support requests."""
+        return self._headers_model().request_id
+
+    @property
+    def balance_info(self) -> BalanceInfo | None:
+        """What the API key could spend before this request, from the balance headers."""
+        return self._headers_model().balance_info
+
+    @property
+    def deprecation_info(self) -> DeprecationInfo | None:
+        """Deprecation details when the requested model is scheduled for retirement or retired."""
+        return self._headers_model().deprecation_info
+
+
+def _restore_image_bytes(content: bytes, snapshot: HeaderSnapshot | None) -> ImageBytes:
+    """Rebuild an :class:`ImageBytes` from its pickled parts."""
+    image = ImageBytes(content)
+    image._response = snapshot
+    return image
 
 
 class ImageGenerationResponse(VeniceBaseModel):

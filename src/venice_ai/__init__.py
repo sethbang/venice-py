@@ -194,7 +194,7 @@ from .types.api.decisions import (
     ScoreAnswer,
     UnknownAnswer,
 )
-from .types.api.images import ImageGenerationResponse
+from .types.api.images import ImageBytes, ImageGenerationResponse
 from .types.api.requests.api_keys import CreateApiKeyRequest
 from .types.api.requests.chat import (
     AssistantMessage,
@@ -344,6 +344,7 @@ __all__ = [
     # Responses API (beta)
     "ResponsesRequest",
     "ResponsesResponse",
+    "ImageBytes",
     "ImageGenerationResponse",
     "AudioResponse",
     "CreateApiKeyRequest",
