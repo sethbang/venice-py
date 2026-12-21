@@ -79,6 +79,15 @@ updates:
       - "sethbang"
     assignees:
       - "sethbang"
+    ignore:
+      # TypeScript 7 removed the `baseUrl` compiler option (error TS5102), and
+      # @docusaurus/tsconfig, which website/tsconfig.json extends, still sets
+      # it, so `npm run typecheck` fails on any 7.x. Closing the PR only skips
+      # that one release, so Dependabot reopens it for every new 7.x. Drop this
+      # once @docusaurus/tsconfig stops setting `baseUrl`, and remove `baseUrl`
+      # and `ignoreDeprecations` from website/tsconfig.json at the same time.
+      - dependency-name: "typescript"
+        versions: [">=7"]
     groups:
       docusaurus:
         patterns:
