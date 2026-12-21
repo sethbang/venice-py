@@ -604,6 +604,41 @@ class ChatCompletionResponse(VeniceBaseModel):
         """
         return self._e2ee
 
+    @property
+    def ignored_parameters(self) -> list[str] | None:
+        """Top-level request parameters Venice did not recognize and ignored.
+
+        Parsed from the ``x-venice-ignored-parameters`` response header. A
+        keyword argument :meth:`~venice_ai.resources.chat.completions.ChatCompletions.create`
+        does not declare is sent in the request body as given, so a misspelled
+        parameter (``temprature=0.5``) shows up here instead of failing.
+
+        Returns ``[]`` when the header is absent, which is how Venice reports
+        that it recognized every parameter. Returns ``None`` when the response
+        did not come directly from an HTTP response, so no headers are
+        available: streamed responses, including a
+        :attr:`~venice_ai.streaming.ChatStream.final_response`; E2EE
+        responses, which are reassembled from a stream; and responses rebuilt
+        from data, such as one loaded with ``model_validate_json()``.
+
+        Venice lists at most 20 names, and only names made of letters, digits,
+        ``_``, ``.`` and ``-``, so an empty list does not prove that nothing
+        was ignored.
+        """
+        headers = self.headers
+        if headers is None:
+            return None
+        # ``headers`` keeps one value per name; read every line from the raw
+        # multidict when there is one, since a list header may be split.
+        getall = getattr(getattr(self._response, "headers", None), "getall", None)
+        if callable(getall):
+            found: Any = getall("x-venice-ignored-parameters", [])
+            lines = [str(line) for line in found]
+        else:
+            single = headers.get("x-venice-ignored-parameters")
+            lines = [single] if single else []
+        return [name.strip() for line in lines for name in line.split(",") if name.strip()]
+
     # ── Content accessors ─────────────────────────────────────────────
 
     @property

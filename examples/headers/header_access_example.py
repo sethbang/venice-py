@@ -25,7 +25,7 @@ Features demonstrated:
 Each accessor is compared with its raw header whenever the header arrives. A header
 that is absent is not a failure, except where a comment below says so.
 
-Two accessors are not exercised here:
+Three accessors are not exercised here:
 
 - ``pagination_info`` reads ``x-pagination-*`` headers, which chat, image and
   embeddings responses do not carry.
@@ -33,6 +33,9 @@ Two accessors are not exercised here:
   header for wallet-paid requests, but Venice did not send it on a wallet-paid chat
   measured on 2026-11-05, so it was ``None`` even there. Read the wallet's credit
   with ``client.x402.balance(auth=...)`` instead.
+- ``ignored_parameters`` (chat responses only) lists the top-level request
+  parameters Venice ignored, from ``x-venice-ignored-parameters``. Every parameter
+  this example sends is one Venice recognizes, so it would be ``[]``.
 
 Cost: one small image at the catalog's cheapest price, usually $0.01 to $0.02, plus
 a short chat and one embedding, each a tiny fraction of a cent.

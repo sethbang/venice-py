@@ -297,6 +297,26 @@ if response.deprecation_info and response.deprecation_info.is_deprecated:
 # account balance itself, call client.billing.get_balance().
 if response.balance_info:
     print(f"Key can spend: {response.balance_info.usd} USD")
+
+# Top-level parameters Venice did not recognize and ignored, such as a
+# misspelled keyword argument. Non-streaming, non-E2EE chat only.
+if response.ignored_parameters:
+    print(f"Ignored: {', '.join(response.ignored_parameters)}")
+```
+
+To ask Venice to reject an unrecognized chat parameter instead of ignoring it,
+set the `x-venice-unknown-parameters` header on the client. The API documents the
+rejection as HTTP 400, which the SDK raises as `InvalidRequestError`:
+
+```python
+from venice_ai import VeniceClient
+from venice_ai.exceptions import InvalidRequestError
+
+client = VeniceClient(headers={"x-venice-unknown-parameters": "reject"})
+try:
+    response = await client.chat.completions.create(...)
+except InvalidRequestError as e:
+    print(f"Rejected: {e}")
 ```
 
 [**-> Full example: `examples/headers/header_access_example.py`**](https://github.com/sethbang/venice-py/blob/main/examples/headers/header_access_example.py)

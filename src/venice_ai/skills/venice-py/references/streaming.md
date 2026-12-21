@@ -191,5 +191,5 @@ You can stream a structured-output call via `create(stream=True, response_format
 ## Related references
 
 - `tool-loops.md` — agent loops; streaming the terminal turn.
-- `headers-and-metadata.md` — `stream.final_response.headers`, `.response_rate_limits`, `.deprecation_info`, `.balance_info`.
+- `headers-and-metadata.md` — response header metadata, which streamed responses (including `stream.final_response`) do not carry.
 - `migration-v1-to-v2.md` — `ChatStream` and the streaming idioms are new shape in v2.

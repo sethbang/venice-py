@@ -244,6 +244,7 @@ Every response model inherits from `VeniceBaseModel`, which auto-attaches the ra
 | `response.balance_info` | `BalanceInfo \| None` | What the calling key can still spend (before this request), not the account balance |
 | `response.deprecation_info` | `DeprecationInfo \| None` | model deprecation warnings |
 | `response.pagination_info` | `PaginationInfo \| None` | `x-pagination-*` parsed |
+| `response.ignored_parameters` (chat only) | `list[str] \| None` | Unrecognized top-level params Venice ignored (typo'd kwargs) |
 
 ```python
 if response.response_rate_limits:
