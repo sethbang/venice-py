@@ -57,7 +57,7 @@ pydantic = "^2.13.4" # For data validation and serialization
 typing-extensions = ">=4.14.1" # TypeAliasType and pydantic-compatible TypedDict on Python 3.11
 idna = ">=3.15" # Security floor: CVE-2026-45409 (transitive)
 pyyaml = { version = "^6.0.3", optional = true } # For YAML config file support
-prometheus-client = { version = "^0.26.0", optional = true }
+prometheus-client = { version = ">=0.26,<0.28", optional = true }
 rich = { version = "^15.0.0", optional = true } # For rich terminal output in dashboard and CLI
 # tiktoken / textual / psutil are deliberately absent: no module under src/ imports
 # any of them, so shipping them in the `all` extra only inflated the install. The
@@ -185,7 +185,7 @@ tiktoken = ">=0.13,<0.15"                 # For token estimation in tests
 freezegun = "^1.5.5"
 python-dotenv = "^1.2.2"
 pyyaml = "^6.0.3"
-prometheus-client = "^0.26.0"
+prometheus-client = ">=0.26,<0.28"
 psutil = "^7.2.2"
 # networkx: Python 3.14.1 is excluded due to a known compatibility issue with networkx's C-extension
 # build on that specific patch release; constraint can be removed once upstream fixes land.
