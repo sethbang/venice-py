@@ -180,7 +180,7 @@ def _stream_handler(
 
 
 @pytest.mark.asyncio
-async def test_streaming_carries_mode_header_and_final_response_has_no_headers() -> None:
+async def test_streaming_carries_mode_header_and_final_response_has_headers() -> None:
     # The E2EE path assembles its response through the same ChatStream.collect().
     seen: list[dict[str, str]] = []
     async with (
@@ -197,11 +197,10 @@ async def test_streaming_carries_mode_header_and_final_response_has_no_headers()
     sent = {k.lower(): v for k, v in seen[0].items()}
     assert sent["x-venice-unknown-parameters"] == "reject"
     assert collected.choices[0].message.content == "hi"
-    assert collected.ignored_parameters is None
-    assert stream.final_response is not None
-    assert stream.final_response.ignored_parameters is None
-    assert stream.final_response.headers is None
-    assert stream.final_response.balance_info is None
+    assert collected.ignored_parameters == ["temprature"]
+    assert stream.final_response is collected
+    assert stream.headers is not None
+    assert stream.headers["x-venice-ignored-parameters"] == "temprature"
 
 
 @pytest.mark.asyncio

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -125,6 +126,9 @@ def _make_completions(
         captured["headers"] = kw.get("headers")
 
         async def _gen() -> AsyncIterator[ChatCompletionChunk]:
+            on_response = kw.get("on_response")
+            if on_response is not None:
+                on_response(SimpleNamespace(headers={"x-venice-balance-usd": "1.5"}))
             # First chunk: role only (plaintext passthrough).
             yield ChatCompletionChunk.model_validate(
                 {
@@ -510,6 +514,17 @@ async def test_e2ee_stream_false_reassembles_decrypted_response() -> None:
 
 
 @pytest.mark.asyncio
+async def test_e2ee_response_carries_the_stream_headers() -> None:
+    session, _ = _build_session()
+    comp = _make_completions(session, {})
+    with pytest.warns(UserWarning):
+        result = await comp.create(model=_E2EE_MODEL, messages=_messages(), e2ee=True)
+    assert isinstance(result, ChatCompletionResponse)
+    assert result.balance_info is not None
+    assert result.balance_info.usd == 1.5
+
+
+@pytest.mark.asyncio
 async def test_e2ee_stream_true_yields_decrypted_deltas() -> None:
     session, _ = _build_session()
     comp = _make_completions(session, {})
@@ -519,6 +534,19 @@ async def test_e2ee_stream_true_yields_decrypted_deltas() -> None:
         c.choices[0].delta.content async for c in stream if c.choices and c.choices[0].delta.content
     ]
     assert deltas == ["Hello", " world"]
+
+
+@pytest.mark.asyncio
+async def test_e2ee_stream_true_exposes_the_stream_headers() -> None:
+    session, _ = _build_session()
+    comp = _make_completions(session, {})
+    with pytest.warns(UserWarning):
+        stream = await comp.create(model=_E2EE_MODEL, messages=_messages(), e2ee=True, stream=True)
+    assert isinstance(stream, ChatStream)
+    final = await stream.collect()
+    assert stream.headers is not None
+    assert stream.headers["x-venice-balance-usd"] == "1.5"
+    assert final.balance_info is not None
 
 
 @pytest.mark.asyncio

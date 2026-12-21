@@ -106,7 +106,7 @@ from ...costs import (
 )
 from ...exceptions import InvalidRequestError, MaxIterationsExceededError, TeeEncryptionError
 from ...helpers import tool_from_function
-from ...streaming import ChatStream, Stream
+from ...streaming import ChatStream, Stream, _ResponseSlot
 from ...tee._crypto import looks_encrypted
 from ...tee.types import TeeOptions
 from ...types.api import (
@@ -1626,16 +1626,20 @@ class ChatCompletions(APIResource["VeniceClient"]):
             # else: stream_cls is None, use default
 
             # _stream_request is an async generator function, calling it returns the async generator object.
+            slot = _ResponseSlot()
             raw_iterator = self._client._stream_request(
                 method="POST",
                 path="chat/completions",
                 json_data=body,
                 cast_to=ChatCompletionChunk,
+                on_response=slot.set,
             )
             logger.debug(
                 f"Attempting to return stream_cls: {effective_stream_cls_async}, with iterator: {raw_iterator}"
             )
             instantiated_stream = effective_stream_cls_async(raw_iterator, client=self._client)
+            if isinstance(instantiated_stream, Stream):
+                instantiated_stream._response_slot = slot
             logger.debug(f"Result of stream_cls instantiation: {instantiated_stream}")
             return cast(AsyncIterable[ChatCompletionChunk], instantiated_stream)
         else:
@@ -1719,12 +1723,14 @@ class ChatCompletions(APIResource["VeniceClient"]):
             _encrypt_body_messages(body, session)
 
             # (5) Stream on the wire with the TEE headers; decrypt each delta.
+            slot = _ResponseSlot()
             raw_iterator = self._client._stream_request(
                 method="POST",
                 path="chat/completions",
                 json_data=body,
                 headers=session.request_headers(),
                 cast_to=ChatCompletionChunk,
+                on_response=slot.set,
             )
             decrypting = _E2EEChunkIterator(
                 raw_iterator, session, stop=_request_stop_values(body.get("stop"))
@@ -1733,11 +1739,13 @@ class ChatCompletions(APIResource["VeniceClient"]):
             session.close()
             raise
 
+        e2ee_stream = ChatStream(decrypting, client=self._client, e2ee=session.trust)
+        e2ee_stream._response_slot = slot
         if stream:
-            return ChatStream(decrypting, client=self._client, e2ee=session.trust)
+            return e2ee_stream
         # stream=False: consume the forced stream and reassemble a normal,
         # surface-preserving ChatCompletionResponse from the decrypted deltas.
-        return await ChatStream(decrypting, client=self._client, e2ee=session.trust).collect()
+        return await e2ee_stream.collect()
 
     async def stream(
         self,
@@ -1797,7 +1805,9 @@ class ChatCompletions(APIResource["VeniceClient"]):
             return result
         # result is a generic Stream; transfer its iterator into a ChatStream
         if isinstance(result, Stream):
-            return ChatStream(result.get_iterator(), client=self._client)
+            chat_stream = ChatStream(result.get_iterator(), client=self._client)
+            chat_stream._response_slot = result._response_slot
+            return chat_stream
         # Fallback: bare AsyncIterable (rare path); construct ChatStream around its iterator
         return ChatStream(result.__aiter__(), client=self._client)
 

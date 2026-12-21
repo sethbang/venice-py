@@ -148,19 +148,20 @@ if pi and pi.page < pi.total_pages:
 > `X402TransactionsPagination` with `limit` / `offset` / `hasMore` (not
 > `pagination_info`). Loop with `offset += limit` while `resp.data.pagination.hasMore`.
 
-## Streaming responses — no header metadata
+## Streaming responses
 
-A streamed response carries no response headers. `stream.final_response` is assembled from the chunks after `collect_with_deltas()` or `collect()` finishes (NOT after `text_deltas()`), so it has the body fields, such as `usage`, but every header-backed property on it is `None`: `headers`, `request_id`, `response_rate_limits`, `balance_info`, `deprecation_info`, `pagination_info` and `ignored_parameters`. The same holds for E2EE responses, which are always assembled from a stream.
+A chat stream keeps the headers of its HTTP response. The request is sent when the first chunk is read, so `stream.headers` is `None` before that and set from then on, whichever iterator you use. `stream.final_response`, assembled after `collect_with_deltas()` or `collect()` finishes (NOT after `text_deltas()`), carries the same headers, so every header-backed property works on it: `request_id`, `response_rate_limits`, `balance_info`, `deprecation_info` and `ignored_parameters`. E2EE responses, which are always assembled from a stream, carry them too.
 
 ```python
 async with stream:
     async for delta in stream.collect_with_deltas():
         ...
-    if stream.final_response and stream.final_response.usage:
-        log.info(f"tokens={stream.final_response.usage.total_tokens}")
+    final = stream.final_response
+    if final and final.deprecation_info and final.deprecation_info.is_deprecated:
+        log.warning("venice.deprecated_model", replacement=final.deprecation_info.replacement_model_id)
 ```
 
-When you need header metadata, such as balance or deprecation warnings, make a non-streaming call. See `streaming.md` for why `text_deltas()` doesn't populate `final_response`.
+After `text_deltas()`, read the raw header strings from `stream.headers` (for example `stream.headers.get("x-venice-deprecated-replacement")`); the typed accessors live on responses only. See `streaming.md` for why `text_deltas()` doesn't populate `final_response`.
 
 ## `ignored_parameters` (chat only)
 
@@ -175,7 +176,7 @@ if response.ignored_parameters:
 ```
 
 - `[]` when the header is absent. Venice lists at most 20 names, and only names made of letters, digits, `_`, `.` and `-`, so `[]` does not prove nothing was ignored.
-- `None` when the response did not come directly from an HTTP response: streamed and E2EE responses, and responses rebuilt from data.
+- `None` on a response rebuilt from data, such as one loaded with `model_validate_json()`. Streamed and E2EE responses carry it.
 
 To have Venice reject unknown chat parameters instead, set the request header on the client. The API documents the rejection as HTTP 400, which the SDK raises as `InvalidRequestError`:
 
@@ -192,7 +193,7 @@ The raw `aiohttp.ClientResponse` (or equivalent) is on `response._response` for 
 - **Treating a property as required**: `response.balance_info.usd` raises `AttributeError` when `balance_info` is `None`. Always null-check.
 - **Assuming `balance_info.usd` is the cost of THIS call, or the account balance**: it's what the key could spend before the call. Compute deltas between responses; read the account balance from `client.billing.get_balance()`.
 - **Expecting a typo'd chat kwarg to raise**: `create()` sends unknown kwargs as given and Venice ignores them by default. Check `response.ignored_parameters`, or opt in to `x-venice-unknown-parameters: reject`.
-- **Reading header metadata from `stream.final_response`**: it is always `None` there, because streamed responses keep no headers. Use a non-streaming call when you need it.
+- **Reading `stream.headers` before the first chunk**: the request has not been sent yet, so it is `None`.
 - **Trying to read `final_response.usage` after `text_deltas()`**: doesn't populate. See `streaming.md`.
 
 ## Related references

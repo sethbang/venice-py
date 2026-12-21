@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **The bundled venice-py and venice-py-production skills no longer say streamed responses carry header metadata.** They showed reading `balance_info` and `deprecation_info` (or logging `request_id`) from `stream.final_response`. Those properties are always `None` there, because a streamed response keeps no headers; read them from a non-streaming call.
+- **Streamed chat responses carry their response headers.** `stream.final_response`, and E2EE responses, which are assembled from a stream, used to have no headers, so `balance_info`, `deprecation_info`, `request_id`, `response_rate_limits` and `ignored_parameters` were always `None` on them, although the bundled skills showed reading them there. They now carry the headers of the stream's HTTP response. A new `stream.headers` exposes them from the first chunk on, also after `text_deltas()`, which does not assemble a `final_response`. `client.responses` streams are unchanged.
 
 ## [2.18.0] - 2026-12-18
 

@@ -614,12 +614,11 @@ class ChatCompletionResponse(VeniceBaseModel):
         parameter (``temprature=0.5``) shows up here instead of failing.
 
         Returns ``[]`` when the header is absent, which is how Venice reports
-        that it recognized every parameter. Returns ``None`` when the response
-        did not come directly from an HTTP response, so no headers are
-        available: streamed responses, including a
-        :attr:`~venice_ai.streaming.ChatStream.final_response`; E2EE
-        responses, which are reassembled from a stream; and responses rebuilt
-        from data, such as one loaded with ``model_validate_json()``.
+        that it recognized every parameter. Returns ``None`` when no HTTP
+        response is attached, as on a response rebuilt from data, such as one
+        loaded with ``model_validate_json()``. A
+        :attr:`~venice_ai.streaming.ChatStream.final_response` and an E2EE
+        response, both assembled from a stream, carry the stream's headers.
 
         Venice lists at most 20 names, and only names made of letters, digits,
         ``_``, ``.`` and ``-``, so an empty list does not prove that nothing

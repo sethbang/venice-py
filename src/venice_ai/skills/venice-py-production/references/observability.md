@@ -39,7 +39,7 @@ Six fields: model, three token counts, balance, request_id. With those, you can 
 | `latency_ms` | wrap with timing | SLO / dashboard input |
 | `retry_attempts` | from your retry wrapper | Detect chronic transient failures |
 
-For STREAMING responses, only the body fields survive: `model` and the token counts live on `stream.final_response` (populated by `collect_with_deltas()` or `collect()`, NOT by `text_deltas()`). The header-backed fields (`balance_usd`, `request_id`, `deprecated`) are `None` there, because a streamed response keeps no headers. Deprecation alerting therefore needs a non-streaming call somewhere in the workload, such as a periodic health check against the same model.
+For STREAMING responses, the same fields live on `stream.final_response` (populated by `collect_with_deltas()` or `collect()`, NOT by `text_deltas()`), headers included. After `text_deltas()`, which builds no `final_response`, read the raw header strings from `stream.headers` (for example `stream.headers.get("cf-ray")`); the typed accessors live on responses only.
 
 ## Structured logging libraries
 

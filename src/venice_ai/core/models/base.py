@@ -34,6 +34,31 @@ def _fold(key: Any) -> Any:
     return key.lower() if isinstance(key, str) else key
 
 
+class HeaderSnapshot:
+    """A copy of a response's headers, kept in place of the response itself.
+
+    Attached as ``_response`` where only the headers are needed later: unlike an
+    ``aiohttp.ClientResponse`` it holds no body and no connection, and it can be
+    pickled and deep-copied. Repeated header lines stay separate, as on the
+    response.
+    """
+
+    __slots__ = ("headers",)
+
+    def __init__(self, headers: Any) -> None:
+        from multidict import CIMultiDict  # lazy
+
+        self.headers: CIMultiDict[str] = CIMultiDict(headers)
+
+    @classmethod
+    def of(cls, response: Any) -> HeaderSnapshot | None:
+        """Copy *response*'s headers, or ``None`` when it has none that can be copied."""
+        try:
+            return cls(response.headers)
+        except (AttributeError, TypeError, ValueError):
+            return None
+
+
 class CaseInsensitiveHeaders(dict[str, str]):
     """HTTP response headers: a ``dict`` whose lookups ignore the case of the name.
 

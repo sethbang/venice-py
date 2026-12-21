@@ -60,6 +60,7 @@ from typing import (
 
 if TYPE_CHECKING:
     from ._client import VeniceClient
+    from .core.models.base import CaseInsensitiveHeaders
     from .tee.types import TeeTrust
     from .types.api.chat import ChatCompletionResponse
     from .types.api.streaming import ChatCompletionChunk  # noqa: F401
@@ -112,6 +113,25 @@ class AsyncClosableIterator(Protocol[T_co]):
         associated with the iterator.
         """
         ...
+
+
+class _ResponseSlot:
+    """Holds the headers of a stream's HTTP response once the request is sent.
+
+    The request is sent lazily, on the first chunk, so the stream cannot hold
+    them when it is built; the request fills this slot instead. Only a header
+    snapshot is kept, so the assembled response can be pickled and copied.
+    """
+
+    __slots__ = ("response",)
+
+    def __init__(self) -> None:
+        self.response: Any = None
+
+    def set(self, response: Any) -> None:
+        from .core.models.base import HeaderSnapshot  # lazy
+
+        self.response = HeaderSnapshot.of(response)
 
 
 class Stream(Generic[ChunkType]):
@@ -181,6 +201,7 @@ class Stream(Generic[ChunkType]):
         self._consumed = False  # Track if the stream has been consumed
         self._start_time: float | None = None  # Track stream duration
         self._bytes_streamed = 0  # Track total bytes
+        self._response_slot: _ResponseSlot | None = None
 
         # Track custom stream creation
         try:
@@ -338,6 +359,23 @@ class Stream(Generic[ChunkType]):
     async def __aexit__(self, *args: object) -> None:
         """Exit the async context manager, closing the stream."""
         await self.close()
+
+    @property
+    def headers(self) -> CaseInsensitiveHeaders | None:
+        """The HTTP response headers, with names looked up in any casing.
+
+        The request is sent when the first chunk is read, so this is ``None``
+        until then, and for a stream that did not come from an HTTP request.
+        A response assembled by :meth:`ChatStream.collect` or
+        :meth:`ChatStream.collect_with_deltas` carries the same headers, so its
+        header accessors, such as ``deprecation_info``, work too.
+        """
+        from .core.models.base import CaseInsensitiveHeaders as _Headers  # lazy
+
+        response = self._response_slot.response if self._response_slot else None
+        if response is None or not hasattr(response, "headers"):
+            return None
+        return _Headers(response.headers)
 
     def get_iterator(self) -> AsyncIterator[ChunkType]:
         """Return the underlying async iterator and mark this stream as consumed.
@@ -691,6 +729,8 @@ class ChatStream(Stream["ChatCompletionChunk"]):
             payload["usage"] = usage.model_dump()
         response = ChatCompletionResponse.model_validate(payload)
         response._e2ee = self._e2ee
+        if self._response_slot is not None and self._response_slot.response is not None:
+            response._response = self._response_slot.response
         self._reasoning_summary = (
             "".join(reasoning_summary_parts) if reasoning_summary_parts else None
         )
@@ -829,6 +869,8 @@ class ChatStream(Stream["ChatCompletionChunk"]):
         )
         response = ChatCompletionResponse.model_validate(payload)
         response._e2ee = self._e2ee
+        if self._response_slot is not None and self._response_slot.response is not None:
+            response._response = self._response_slot.response
         self._final_response = response
 
 
