@@ -12,7 +12,8 @@
           ],
           "fields": [
             "success"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -50,7 +51,8 @@
             "data[].usage.trailingSevenDays.usd",
             "data[].usage.trailingSevenDays.vcu",
             "object"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -70,7 +72,8 @@
             "data.message",
             "data.token",
             "success"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -99,7 +102,8 @@
             "data.rateLimits[].rateLimits",
             "data.rateLimits[].rateLimits[].amount",
             "data.rateLimits[].rateLimits[].type"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -119,7 +123,8 @@
             "data[].rateLimitType",
             "data[].timestamp",
             "object"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -158,7 +163,8 @@
             "data.usage.trailingSevenDays.diem",
             "data.usage.trailingSevenDays.usd",
             "data.usage.trailingSevenDays.vcu"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -179,7 +185,8 @@
             "canConsume",
             "consumptionCurrency",
             "diemEpochAllocation"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -228,7 +235,8 @@
             "lookback",
             "topKeyNames",
             "topModels"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -263,6 +271,10 @@
             "data[].timestamp",
             "data[].units",
             "nextCursor"
+          ],
+          "headers": [
+            "content-disposition",
+            "x-next-cursor"
           ]
         }
       }
@@ -310,7 +322,8 @@
             "data[].updatedAt",
             "data[].webEnabled",
             "object"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -347,7 +360,8 @@
             "data.updatedAt",
             "data.webEnabled",
             "object"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -383,6 +397,12 @@
             "summary",
             "summary.averageRating",
             "summary.totalReviews"
+          ],
+          "headers": [
+            "x-pagination-limit",
+            "x-pagination-page",
+            "x-pagination-total",
+            "x-pagination-total-pages"
           ]
         }
       }
@@ -397,7 +417,8 @@
           ],
           "fields": [
             "networks"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -412,7 +433,8 @@
           "fields": [
             "data",
             "object"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -658,7 +680,8 @@
             "data[].type",
             "object",
             "type"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -676,7 +699,8 @@
             "data",
             "object",
             "type"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -694,7 +718,8 @@
             "data",
             "object",
             "type"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -717,7 +742,8 @@
             "data.suggestedTopUpUsd",
             "data.walletAddress",
             "success"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -751,7 +777,8 @@
             "data.transactions[].type",
             "data.walletAddress",
             "success"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -793,7 +820,8 @@
             "data.limitPeriod",
             "data.modelPrivacy",
             "success"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -835,7 +863,8 @@
             "data.modelPrivacy",
             "data.safeMode",
             "success"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -880,7 +909,8 @@
             "data.modelPrivacy",
             "data.safeMode",
             "success"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -899,6 +929,9 @@
           ],
           "fields": [
             "success"
+          ],
+          "headers": [
+            "x-balance-remaining"
           ]
         }
       }
@@ -931,6 +964,15 @@
             "model",
             "queue_id",
             "status"
+          ],
+          "headers": [
+            "deprecation",
+            "sunset",
+            "x-balance-remaining",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -951,6 +993,14 @@
           ],
           "fields": [
             "quote"
+          ],
+          "headers": [
+            "deprecation",
+            "sunset",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -976,6 +1026,9 @@
             "average_execution_time",
             "execution_duration",
             "status"
+          ],
+          "headers": [
+            "x-balance-remaining"
           ]
         }
       }
@@ -1006,7 +1059,16 @@
             "audio/pcm",
             "audio/wav"
           ],
-          "fields": []
+          "fields": [],
+          "headers": [
+            "deprecation",
+            "sunset",
+            "x-balance-remaining",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
+          ]
         }
       }
     },
@@ -1043,6 +1105,15 @@
             "timestamps.word[].end",
             "timestamps.word[].start",
             "timestamps.word[].word"
+          ],
+          "headers": [
+            "deprecation",
+            "sunset",
+            "x-balance-remaining",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -1062,7 +1133,8 @@
           ],
           "fields": [
             "success"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -1089,6 +1161,14 @@
             "model",
             "queue_id",
             "status"
+          ],
+          "headers": [
+            "deprecation",
+            "sunset",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -1109,6 +1189,14 @@
           "fields": [
             "duration_seconds",
             "quote"
+          ],
+          "headers": [
+            "deprecation",
+            "sunset",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -1132,7 +1220,8 @@
             "average_execution_time",
             "execution_duration",
             "status"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -1152,6 +1241,15 @@
           "fields": [
             "id",
             "model"
+          ],
+          "headers": [
+            "deprecation",
+            "sunset",
+            "x-balance-remaining",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -1172,6 +1270,9 @@
             "content",
             "format",
             "url"
+          ],
+          "headers": [
+            "x-balance-remaining"
           ]
         }
       }
@@ -1197,6 +1298,9 @@
             "results[].date",
             "results[].title",
             "results[].url"
+          ],
+          "headers": [
+            "x-balance-remaining"
           ]
         }
       }
@@ -1218,6 +1322,9 @@
           "fields": [
             "text",
             "tokens"
+          ],
+          "headers": [
+            "x-balance-remaining"
           ]
         }
       }
@@ -1415,6 +1522,17 @@
             "venice_parameters.web_search_citations[].title",
             "venice_parameters.web_search_citations[].url",
             "venice_parameters.web_search_provider"
+          ],
+          "headers": [
+            "content-encoding",
+            "deprecation",
+            "sunset",
+            "x-balance-remaining",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-ignored-parameters",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -1455,6 +1573,13 @@
             "id",
             "jsonrpc",
             "result"
+          ],
+          "headers": [
+            "idempotent-replayed",
+            "x-balance-remaining",
+            "x-request-id",
+            "x-venice-rpc-cost-usd",
+            "x-venice-rpc-credits"
           ]
         }
       }
@@ -1499,6 +1624,16 @@
             "usage",
             "usage.input_tokens",
             "usage.output_tokens"
+          ],
+          "headers": [
+            "content-encoding",
+            "deprecation",
+            "sunset",
+            "x-balance-remaining",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -1530,6 +1665,16 @@
             "usage",
             "usage.prompt_tokens",
             "usage.total_tokens"
+          ],
+          "headers": [
+            "content-encoding",
+            "deprecation",
+            "sunset",
+            "x-balance-remaining",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -1549,7 +1694,10 @@
           "content_types": [
             "image/png"
           ],
-          "fields": []
+          "fields": [],
+          "headers": [
+            "x-balance-remaining"
+          ]
         }
       }
     },
@@ -1579,7 +1727,19 @@
             "image/png",
             "image/webp"
           ],
-          "fields": []
+          "fields": [],
+          "headers": [
+            "deprecation",
+            "sunset",
+            "x-balance-remaining",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-is-content-violation",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning",
+            "x-venice-model-id",
+            "x-venice-model-name"
+          ]
         }
       }
     },
@@ -1636,6 +1796,19 @@
             "timing.inferencePreprocessingTime",
             "timing.inferenceQueueTime",
             "timing.total"
+          ],
+          "headers": [
+            "content-encoding",
+            "deprecation",
+            "sunset",
+            "x-balance-remaining",
+            "x-venice-content-violation-count",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-is-blurred",
+            "x-venice-is-content-violation",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -1666,7 +1839,17 @@
             "image/png",
             "image/webp"
           ],
-          "fields": []
+          "fields": [],
+          "headers": [
+            "deprecation",
+            "sunset",
+            "x-balance-remaining",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-is-content-violation",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
+          ]
         }
       }
     },
@@ -1685,7 +1868,10 @@
           "content_types": [
             "image/png"
           ],
-          "fields": []
+          "fields": [],
+          "headers": [
+            "x-balance-remaining"
+          ]
         }
       }
     },
@@ -1719,6 +1905,18 @@
             "data",
             "data[].b64_json",
             "data[].url"
+          ],
+          "headers": [
+            "content-encoding",
+            "deprecation",
+            "sunset",
+            "x-balance-remaining",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-is-blurred",
+            "x-venice-is-content-violation",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -1929,6 +2127,15 @@
             "usage.output_tokens_details",
             "usage.output_tokens_details.reasoning_tokens",
             "usage.total_tokens"
+          ],
+          "headers": [
+            "deprecation",
+            "sunset",
+            "x-balance-remaining",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -1973,6 +2180,16 @@
             "usage",
             "usage.input_tokens",
             "usage.output_tokens"
+          ],
+          "headers": [
+            "content-encoding",
+            "deprecation",
+            "sunset",
+            "x-balance-remaining",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -1992,7 +2209,8 @@
           ],
           "fields": [
             "success"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -2077,6 +2295,14 @@
             "is_draft",
             "model",
             "queue_id"
+          ],
+          "headers": [
+            "deprecation",
+            "sunset",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -2110,6 +2336,14 @@
           ],
           "fields": [
             "quote"
+          ],
+          "headers": [
+            "deprecation",
+            "sunset",
+            "x-venice-deprecated",
+            "x-venice-deprecated-replacement",
+            "x-venice-model-deprecation-date",
+            "x-venice-model-deprecation-warning"
           ]
         }
       }
@@ -2137,7 +2371,8 @@
             "execution_duration",
             "is_draft",
             "status"
-          ]
+          ],
+          "headers": []
         }
       }
     },
@@ -2165,6 +2400,9 @@
             "data.paymentId",
             "data.walletAddress",
             "success"
+          ],
+          "headers": [
+            "payment-response"
           ]
         }
       }
@@ -2456,17 +2694,38 @@
       "\"PRIVATE_ONLY\"",
       "\"PRIVATE_TEXT\""
     ],
+    "POST /audio/queue response.200 header.x-venice-deprecated": [
+      "\"true\""
+    ],
     "POST /audio/queue response.200.status": [
       "\"QUEUED\""
+    ],
+    "POST /audio/quote response.200 header.x-venice-deprecated": [
+      "\"true\""
     ],
     "POST /audio/retrieve response.200.status": [
       "\"PROCESSING\""
     ],
+    "POST /audio/speech response.200 header.x-venice-deprecated": [
+      "\"true\""
+    ],
+    "POST /audio/transcriptions response.200 header.x-venice-deprecated": [
+      "\"true\""
+    ],
+    "POST /audio/voice-changer/queue response.200 header.x-venice-deprecated": [
+      "\"true\""
+    ],
     "POST /audio/voice-changer/queue response.200.status": [
       "\"QUEUED\""
     ],
+    "POST /audio/voice-changer/quote response.200 header.x-venice-deprecated": [
+      "\"true\""
+    ],
     "POST /audio/voice-changer/retrieve response.200.status": [
       "\"PROCESSING\""
+    ],
+    "POST /audio/voices response.200 header.x-venice-deprecated": [
+      "\"true\""
     ],
     "POST /augment/text-parser body.response_format": [
       "\"json\"",
@@ -2475,6 +2734,13 @@
     "POST /chat/completions header.x-venice-unknown-parameters": [
       "\"ignore\"",
       "\"reject\""
+    ],
+    "POST /chat/completions response.200 header.content-encoding": [
+      "\"br\"",
+      "\"gzip\""
+    ],
+    "POST /chat/completions response.200 header.x-venice-deprecated": [
+      "\"true\""
     ],
     "POST /chat/completions response.200.choices[].finish_reason": [
       "\"content_filter\"",
@@ -2517,10 +2783,27 @@
     "POST /crypto/rpc/{network} body[].jsonrpc": [
       "\"2.0\""
     ],
+    "POST /crypto/rpc/{network} response.200 header.idempotent-replayed": [
+      "\"true\""
+    ],
+    "POST /decisions response.200 header.content-encoding": [
+      "\"br\"",
+      "\"gzip\""
+    ],
+    "POST /decisions response.200 header.x-venice-deprecated": [
+      "\"true\""
+    ],
     "POST /decisions response.200.answers{}.type": [
       "\"choice\"",
       "\"noul\"",
       "\"score\""
+    ],
+    "POST /embeddings response.200 header.content-encoding": [
+      "\"br\"",
+      "\"gzip\""
+    ],
+    "POST /embeddings response.200 header.x-venice-deprecated": [
+      "\"true\""
     ],
     "POST /embeddings response.200.data[].object": [
       "\"embedding\""
@@ -2570,6 +2853,16 @@
       "\"seedream-v5-pro-edit\"",
       "\"wan-2-7-pro-edit\""
     ],
+    "POST /image/edit response.200 header.x-venice-deprecated": [
+      "\"true\""
+    ],
+    "POST /image/generate response.200 header.content-encoding": [
+      "\"br\"",
+      "\"gzip\""
+    ],
+    "POST /image/generate response.200 header.x-venice-deprecated": [
+      "\"true\""
+    ],
     "POST /image/multi-edit body.modelId": [
       "\"firered-image-edit\"",
       "\"flux-2-max-edit\"",
@@ -2611,6 +2904,19 @@
       "\"seedream-v5-lite-edit\"",
       "\"seedream-v5-pro-edit\"",
       "\"wan-2-7-pro-edit\""
+    ],
+    "POST /image/multi-edit response.200 header.x-venice-deprecated": [
+      "\"true\""
+    ],
+    "POST /images/generations response.200 header.content-encoding": [
+      "\"br\"",
+      "\"gzip\""
+    ],
+    "POST /images/generations response.200 header.x-venice-deprecated": [
+      "\"true\""
+    ],
+    "POST /responses response.200 header.x-venice-deprecated": [
+      "\"true\""
     ],
     "POST /responses response.200.incomplete_details.reason": [
       "\"content_filter\"",
@@ -2660,10 +2966,23 @@
       "\"in_progress\"",
       "\"incomplete\""
     ],
+    "POST /systemone response.200 header.content-encoding": [
+      "\"br\"",
+      "\"gzip\""
+    ],
+    "POST /systemone response.200 header.x-venice-deprecated": [
+      "\"true\""
+    ],
     "POST /systemone response.200.answers{}.type": [
       "\"choice\"",
       "\"noul\"",
       "\"score\""
+    ],
+    "POST /video/queue response.200 header.x-venice-deprecated": [
+      "\"true\""
+    ],
+    "POST /video/quote response.200 header.x-venice-deprecated": [
+      "\"true\""
     ],
     "POST /video/retrieve response.200.status": [
       "\"COMPLETED\"",
