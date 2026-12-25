@@ -573,6 +573,7 @@ class TestVideoTranscribe:
                 "response_format": "json",
             },
             cast_to=VideoTranscriptionResponse,
+            timeout=None,
         )
 
     @pytest.mark.asyncio
@@ -593,6 +594,7 @@ class TestVideoTranscribe:
                 "response_format": "text",
             },
             raw_response=True,
+            timeout=None,
         )
         raw.text.assert_awaited_once()
         raw.close.assert_called_once()

@@ -92,6 +92,7 @@ from typing import (
     overload,
 )
 
+import aiohttp
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from ..._resource import APIResource
@@ -136,6 +137,7 @@ from ...types.api.models import LLMModelPricing
 
 # Import streaming models from generated.streaming module
 from ...types.api.streaming import ChatCompletionChunk, ChunkModelFactory
+from ...utils.errors import _ClientOwnTimeout
 from ...validation.validators import validate_model_id
 
 if TYPE_CHECKING:
@@ -945,6 +947,57 @@ class _E2EEChunkIterator:
             self._session.close()
 
 
+#: Client options that other SDKs take per call. The API has no such parameters,
+#: so ``create()`` drops them with this advice instead of sending them.
+_CLIENT_OPTION_ADVICE = {
+    "request_timeout": "Use timeout= instead.",
+    "max_retries": "Set it on the client: VeniceClient(max_retries=...).",
+    "extra_body": "Pass its fields as keyword arguments; unknown ones are sent as given.",
+    "headers": "Set headers on the client: VeniceClient(headers=...).",
+    "extra_headers": "Set headers on the client: VeniceClient(headers=...).",
+    "extra_query": "Query parameters are not supported.",
+}
+
+
+def _warn_caller(message: str) -> None:
+    """Issue a ``UserWarning`` located at the first frame outside this package.
+
+    A coroutine of asyncio's own on the way, such as ``wait_for()``, is passed
+    over. A call that runs as its own task, as under ``batch()`` and
+    ``SyncVeniceClient``, has no caller on its stack, only the event loop. The
+    warning is then located at the outermost frame of this package.
+    """
+    package = __name__.partition(".")[0]
+    frame = inspect.currentframe()
+    level = stacklevel = 1
+    while frame is not None:
+        module = str(frame.f_globals.get("__name__")).partition(".")[0]
+        if module != "asyncio":
+            stacklevel = level
+            if module != package:
+                break
+        elif not frame.f_code.co_flags & inspect.CO_COROUTINE:
+            break
+        frame = frame.f_back
+        level += 1
+    warnings.warn(message, UserWarning, stacklevel=stacklevel)
+
+
+def _drop_client_options(kwargs: dict[str, Any]) -> None:
+    """Remove client options from *kwargs*, warning about each one that was set."""
+    for name, advice in _CLIENT_OPTION_ADVICE.items():
+        if kwargs.pop(name, None) is not None:
+            _warn_caller(f"{name}= is not a chat completion parameter and was not sent. {advice}")
+
+
+def _warn_stream_cls_ignored(stream_cls: Any) -> None:
+    """Warn that a ``stream_cls`` cannot be used where a ``ChatStream`` is returned."""
+    _warn_caller(
+        f"stream_cls={getattr(stream_cls, '__name__', stream_cls)} is ignored here: this call "
+        "returns a ChatStream, so stream_cls must be a ChatStream subclass."
+    )
+
+
 # --- Resource Class ---
 
 
@@ -1038,6 +1091,7 @@ class ChatCompletions(APIResource["VeniceClient"]):
         stream_options: StreamOptions | None = None,
         stream_cls: type[ChunkModelFactory[ChatCompletionChunk]] | None = None,
         e2ee: bool | TeeOptions = False,
+        timeout: float | aiohttp.ClientTimeout | None = None,
         **kwargs: Any,
     ) -> ChatCompletionResponse:  # Return type for non-streaming
         ...
@@ -1089,6 +1143,7 @@ class ChatCompletions(APIResource["VeniceClient"]):
         top_k: int | None = None,
         stream_options: StreamOptions | None = None,
         e2ee: bool | TeeOptions = False,
+        timeout: float | aiohttp.ClientTimeout | None = None,
         **kwargs: Any,
     ) -> AsyncIterable[ChatCompletionChunk]:  # Return type for streaming (async iterator of dicts)
         ...
@@ -1140,6 +1195,7 @@ class ChatCompletions(APIResource["VeniceClient"]):
         top_k: int | None = None,
         stream_options: StreamOptions | None = None,
         e2ee: bool | TeeOptions = False,
+        timeout: float | aiohttp.ClientTimeout | None = None,
         **kwargs: Any,
     ) -> ChatCompletionResponse | AsyncIterable[ChatCompletionChunk]:  # stream not known statically
         ...
@@ -1151,6 +1207,7 @@ class ChatCompletions(APIResource["VeniceClient"]):
         messages: Sequence[ChatMessageParam],
         stream: bool = False,
         stream_cls: type[ChunkModelFactory[ChatCompletionChunk]] | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
         **kwargs: Any,  # Catch all other keyword args
     ) -> ChatCompletionResponse | AsyncIterable[ChatCompletionChunk]:
         """
@@ -1187,6 +1244,9 @@ class ChatCompletions(APIResource["VeniceClient"]):
                 Must conform to the
                 :class:`~venice_ai.types.api.streaming.ChunkModelFactory`
                 protocol. Defaults to :class:`~venice_ai.streaming.Stream`.
+                Under E2EE, which returns a
+                :class:`~venice_ai.streaming.ChatStream`, it must be a
+                subclass of that; another class is ignored with a warning.
             frequency_penalty: Number between -2.0 and 2.0. Positive values
                 penalize new tokens based on their existing frequency in the
                 text so far.
@@ -1329,8 +1389,19 @@ class ChatCompletions(APIResource["VeniceClient"]):
                 full client-side TDX / NVIDIA quote verification; a
                 :class:`UserWarning` is emitted on each engaged call unless a
                 verifier is supplied via ``TeeOptions(verifier=...)``.
+            timeout: Timeout for this request, overriding the client's: seconds,
+                or an ``aiohttp.ClientTimeout``. It is not sent to the API.
+                Seconds limit the whole request, a stream's full duration
+                included. To limit only the silence between chunks, pass
+                ``aiohttp.ClientTimeout(total=None, sock_read=30)``. That
+                limit starts once the request body is sent, and again for each
+                retried attempt. Under E2EE the timeout covers the chat
+                request, not the attestation request before it.
             kwargs: Additional keyword arguments forwarded to the request
-                body for forward-compatibility.
+                body for forward-compatibility. Client options that are not
+                API parameters (``extra_headers``, ``extra_query``,
+                ``extra_body``, ``headers``, ``max_retries``,
+                ``request_timeout``) are dropped with a warning.
 
         Returns:
             :class:`~venice_ai.types.api.chat.ChatCompletionResponse` when
@@ -1396,6 +1467,8 @@ class ChatCompletions(APIResource["VeniceClient"]):
         # Guard: max_tokens was removed in v2
         if "max_tokens" in kwargs:
             raise TypeError("max_tokens has been removed in v2. Use max_completion_tokens instead.")
+
+        _drop_client_options(kwargs)
 
         # Pop e2ee FIRST — it must not leak into api_params / remaining_kwargs and
         # become part of the request body. Engagement (and the FAIL-LOUD guards)
@@ -1551,6 +1624,8 @@ class ChatCompletions(APIResource["VeniceClient"]):
                 e2ee=e2ee,
                 venice_parameters=venice_parameters,
                 tools=tools,
+                timeout=timeout,
+                stream_cls=stream_cls,
             )
 
         if stream:
@@ -1632,6 +1707,7 @@ class ChatCompletions(APIResource["VeniceClient"]):
                 path="chat/completions",
                 json_data=body,
                 cast_to=ChatCompletionChunk,
+                timeout=timeout,
                 on_response=slot.set,
             )
             logger.debug(
@@ -1645,7 +1721,10 @@ class ChatCompletions(APIResource["VeniceClient"]):
         else:
             # Use regular post method for non-streaming responses
             response = await self._client.post(
-                "chat/completions", json_data=body, cast_to=ChatCompletionResponse
+                "chat/completions",
+                json_data=body,
+                cast_to=ChatCompletionResponse,
+                timeout=timeout,
             )
             # The response is now properly validated by the client
             return response
@@ -1659,6 +1738,8 @@ class ChatCompletions(APIResource["VeniceClient"]):
         e2ee: bool | TeeOptions,
         venice_parameters: Any,
         tools: Any,
+        timeout: float | aiohttp.ClientTimeout | None,
+        stream_cls: Any,
     ) -> ChatCompletionResponse | AsyncIterable[ChatCompletionChunk]:
         """Run the real Venice E2EE chat flow.
 
@@ -1689,6 +1770,13 @@ class ChatCompletions(APIResource["VeniceClient"]):
         if opts.verifier is None:
             warnings.warn(_E2EE_TRUST_WARNING, UserWarning, stacklevel=3)
 
+        e2ee_stream_cls: type[ChatStream] = ChatStream
+        if stream and stream_cls is not None:
+            if inspect.isclass(stream_cls) and issubclass(stream_cls, ChatStream):
+                e2ee_stream_cls = stream_cls
+            else:
+                _warn_stream_cls_ignored(stream_cls)
+
         # (3) Open a verified session (attestation GET + SESSION keypair). Nonce /
         # verifier flow through from TeeOptions; bool uses defaults.
         session = await self._client.tee.open_session(
@@ -1703,8 +1791,9 @@ class ChatCompletions(APIResource["VeniceClient"]):
         # include_venice_system_prompt=True cannot apply here. enable_e2ee is on
         # the wire only if the caller set it, with the value the request model
         # validated (the body is NOT required for the flow to work).
-        # Until the decrypting iterator owns the session, any failure here
-        # (an unencodable message, a malformed model key) must drop the
+        # Until the returned stream owns the session, any failure here (an
+        # unencodable message, a malformed model key, a stream_cls that cannot
+        # be built) must drop the
         # session private key before the exception propagates.
         try:
             body["stream"] = True
@@ -1723,6 +1812,10 @@ class ChatCompletions(APIResource["VeniceClient"]):
             _encrypt_body_messages(body, session)
 
             # (5) Stream on the wire with the TEE headers; decrypt each delta.
+            # With stream=False the caller sees a plain request, so the client's
+            # timeout limits it, not the default for streams.
+            if timeout is None and not stream:
+                timeout = _ClientOwnTimeout.copy_of(self._client._timeout)
             slot = _ResponseSlot()
             raw_iterator = self._client._stream_request(
                 method="POST",
@@ -1730,17 +1823,21 @@ class ChatCompletions(APIResource["VeniceClient"]):
                 json_data=body,
                 headers=session.request_headers(),
                 cast_to=ChatCompletionChunk,
+                timeout=timeout,
                 on_response=slot.set,
             )
             decrypting = _E2EEChunkIterator(
                 raw_iterator, session, stop=_request_stop_values(body.get("stop"))
             )
+            # Built like a stream without E2EE, so a subclass constructor needs no
+            # e2ee parameter.
+            e2ee_stream = e2ee_stream_cls(decrypting, client=self._client)
+            e2ee_stream._e2ee = session.trust
+            e2ee_stream._response_slot = slot
         except BaseException:
             session.close()
             raise
 
-        e2ee_stream = ChatStream(decrypting, client=self._client, e2ee=session.trust)
-        e2ee_stream._response_slot = slot
         if stream:
             return e2ee_stream
         # stream=False: consume the forced stream and reassemble a normal,
@@ -1753,6 +1850,7 @@ class ChatCompletions(APIResource["VeniceClient"]):
         model: str,
         messages: Sequence[ChatMessageParam],
         e2ee: bool | TeeOptions = False,
+        timeout: float | aiohttp.ClientTimeout | None = None,
         **kwargs: Any,
     ) -> ChatStream:
         """Shorthand for ``create(stream=True)`` returning a :class:`~venice_ai.streaming.ChatStream`.
@@ -1776,7 +1874,11 @@ class ChatCompletions(APIResource["VeniceClient"]):
                 ``e2ee-*`` model and the ``[e2ee]`` extra; the deltas yielded by
                 the returned stream are already decrypted plaintext. See
                 :meth:`create` for the engagement rules and limitations.
-            kwargs: All other parameters accepted by :meth:`create`.
+            timeout: Timeout for this request, overriding the client's; see
+                :meth:`create`.
+            kwargs: All other parameters accepted by :meth:`create`. A
+                ``stream_cls`` must be a ``ChatStream`` subclass; another
+                ``Stream`` subclass is ignored with a warning.
 
         Returns:
             A :class:`~venice_ai.streaming.ChatStream` instance ready to be
@@ -1799,12 +1901,16 @@ class ChatCompletions(APIResource["VeniceClient"]):
             APIError: For other HTTP-level failures.
         """
         kwargs.pop("stream", None)
-        result = await self.create(model=model, messages=messages, stream=True, e2ee=e2ee, **kwargs)
+        result = await self.create(
+            model=model, messages=messages, stream=True, e2ee=e2ee, timeout=timeout, **kwargs
+        )
         # result is a Stream[ChatCompletionChunk] — wrap in ChatStream
         if isinstance(result, ChatStream):
             return result
         # result is a generic Stream; transfer its iterator into a ChatStream
         if isinstance(result, Stream):
+            if type(result) is not Stream:
+                _warn_stream_cls_ignored(type(result))
             chat_stream = ChatStream(result.get_iterator(), client=self._client)
             chat_stream._response_slot = result._response_slot
             return chat_stream

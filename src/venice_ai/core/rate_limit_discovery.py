@@ -87,7 +87,6 @@ class RateLimitDiscovery:
         self.model_to_tier: dict[str, str] = {}
 
         self._last_refresh: datetime | None = None
-        self._lock = asyncio.Lock()
 
         # Cache stampede prevention: track in-flight refresh operations
         self._refresh_futures: dict[str, asyncio.Future[dict[str, RateLimitBucket]]] = {}
@@ -124,21 +123,29 @@ class RateLimitDiscovery:
             - Subsequent requests wait for the first request to complete
             - All waiting requests receive the same result
             - Prevents API rate limit exhaustion during cache expiration
+
+        Raises:
+            RuntimeError: If another event loop left a refresh unfinished
         """
         # Fast path: cache is valid and no refresh needed
         if not force_refresh and self._is_cache_valid():
             return self.tiers
 
-        # Check if a refresh is already in progress
         refresh_key = f"tier_refresh_{self.account_id or 'default'}"
 
         # Track total tier discovery requests
         self._record_tier_discovery_request()
 
-        # Check if refresh is already in progress (first check outside lock)
-        if refresh_key in self._refresh_futures:
-            # Wait for the in-flight refresh to complete
-            existing_future = self._refresh_futures[refresh_key]
+        # A refresh is cancelled when the call that runs it is. One of the calls
+        # waiting for it then runs the next one.
+        previous_refresh = self._last_refresh
+        while (pending := self._refresh_futures.get(refresh_key)) and not pending.cancelled():
+            if pending.get_loop() is not asyncio.get_running_loop():
+                # Waiting for it here would never end.
+                raise RuntimeError(
+                    "The rate limits are being looked up in a different event loop. "
+                    "Create a new VeniceClient instance for each event loop."
+                )
             logger.debug(
                 "Tier discovery already in progress, waiting for result (stampede prevention)"
             )
@@ -150,70 +157,49 @@ class RateLimitDiscovery:
             concurrent_count = len([f for f in self._refresh_futures.values() if not f.done()])
             self._record_concurrent_requests(concurrent_count)
 
-            try:
-                start_time = time.time()
-                result = await existing_future
-                time_saved = time.time() - start_time
+            start_time = time.time()
+            # Unlike awaiting the future, this neither cancels it for the other
+            # calls when this one is cancelled, nor raises if it is cancelled.
+            await asyncio.wait([pending])
+            if not pending.cancelled():
                 # Record time saved by not making a duplicate API call
-                self._record_time_saved(time_saved)
-                return result
-            except (asyncio.CancelledError, KeyError):
-                # Future was cancelled or removed, fall through to retry
-                pass
-
-        # Create a new future for this refresh operation
-        refresh_future: asyncio.Future[dict[str, RateLimitBucket]]
-
-        async with self._lock:
-            # Check again after acquiring lock (double-check pattern)
-            if not force_refresh and self._is_cache_valid():
+                self._record_time_saved(time.time() - start_time)
+                return pending.result()
+            if self._last_refresh is not previous_refresh:
+                # Another waiting call has already run the next one.
                 return self.tiers
 
-            # Check if someone else created the future while we waited for lock
-            if refresh_key in self._refresh_futures:
-                refresh_future = self._refresh_futures[refresh_key]
-            else:
-                # We create the future
-                refresh_future = asyncio.Future()
-                self._refresh_futures[refresh_key] = refresh_future
+        # Nothing is awaited since the check, so only one call gets here at a time.
+        refresh_future: asyncio.Future[dict[str, RateLimitBucket]] = asyncio.Future()
+        self._refresh_futures[refresh_key] = refresh_future
+        try:
+            # Track actual API call (unique request)
+            self._record_api_call()
 
-        # If we created the future, we're responsible for the refresh
-        if not refresh_future.done():
-            try:
-                # Track actual API call (unique request)
-                self._record_api_call()
+            # Perform the actual tier discovery
+            rate_limits_data = await self._fetch_rate_limits_simple()
 
-                # Perform the actual tier discovery
-                rate_limits_data = await self._fetch_rate_limits_simple()
+            if rate_limits_data:
+                self._process_rate_limits_simple(rate_limits_data)
+                self._last_refresh = datetime.now(UTC)
 
-                if rate_limits_data:
-                    self._process_rate_limits_simple(rate_limits_data)
-                    self._last_refresh = datetime.now(UTC)
+                logger.info(
+                    f"Discovered {len(self.tiers)} tiers with {len(self.model_to_tier)} models"
+                )
+            refresh_future.set_result(self.tiers)
+        except (ValueError, TypeError, AttributeError, OSError) as e:
+            logger.exception(f"Error discovering tiers: {e}")
+            # Fall back to the current tiers
+            refresh_future.set_result(self.tiers)
+        except Exception as e:
+            # The waiting calls fail as this one does.
+            refresh_future.set_exception(e)
+            refresh_future.exception()  # Not "never retrieved" if no call is waiting
+            raise
+        finally:
+            self._refresh_futures.pop(refresh_key, None)
+            refresh_future.cancel()  # No effect once it has a result or an exception
 
-                    logger.info(
-                        f"Discovered {len(self.tiers)} tiers with {len(self.model_to_tier)} models"
-                    )
-
-                # Set the result for all waiting coroutines
-                if not refresh_future.done():
-                    refresh_future.set_result(self.tiers)
-
-            except asyncio.CancelledError:
-                # Cancelled - propagate to waiting coroutines
-                if not refresh_future.done():
-                    refresh_future.cancel()
-                raise
-            except (ValueError, TypeError, AttributeError, OSError) as e:
-                logger.exception(f"Error discovering tiers: {e}")
-                # Set result anyway with current tiers (fallback)
-                if not refresh_future.done():
-                    refresh_future.set_result(self.tiers)
-            finally:
-                # Clean up the future from tracking dict
-                async with self._lock:
-                    self._refresh_futures.pop(refresh_key, None)
-
-        # Return current tiers
         return self.tiers
 
     async def _fetch_rate_limits_simple(self) -> list[dict[str, Any]] | None:

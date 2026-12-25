@@ -53,12 +53,16 @@ jobs:
         # environment and pip-audit silently reports nothing about them.
         run: poetry install --all-extras --with dev
 
-      # pip-audit runs with no suppressions. If a vulnerability ever has to be
-      # waived, add --ignore-vuln entries to all three steps below (and to the
-      # security target in the Makefile), with the ID, package, and reason.
+      # If a vulnerability has to be waived, add --ignore-vuln entries to all three
+      # steps below (and to the security target in the Makefile), with the ID,
+      # package, and reason, and delete them as soon as the fix ships.
+      # Waived:
+      #   CVE-2026-137940 (Pillow 13.0.0, no fix released): a crash in ImageMath,
+      #   which nothing here uses.
       - name: Run pip-audit
         run: |
           poetry run pip-audit \
+            --ignore-vuln CVE-2026-137940 \
             --desc \
             --format json \
             --output audit-report.json \
@@ -69,6 +73,7 @@ jobs:
         run: |
           if [ -f audit-report.json ]; then
             poetry run pip-audit \
+              --ignore-vuln CVE-2026-137940 \
               --desc \
               --format markdown
           fi
@@ -84,7 +89,7 @@ jobs:
       - name: Check for vulnerabilities
         run: |
           # Fail the job if vulnerabilities are found
-          poetry run pip-audit --desc
+          poetry run pip-audit --desc --ignore-vuln CVE-2026-137940
 
   code-security-scan:
     name: Code Security Scan (Bandit)

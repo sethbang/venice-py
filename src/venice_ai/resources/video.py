@@ -740,6 +740,7 @@ class Video(APIResource["VeniceClient"]):
         consents: VideoConsents | dict | None = None,
         draft: bool | None = None,
         draft_task_id: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> VideoQueueResponse:
         """
         Queue a new video generation request.
@@ -865,6 +866,11 @@ class Video(APIResource["VeniceClient"]):
             text-to-video) ``aspect_ratio`` on an upgrade. Cannot be combined
             with ``draft``.
         :type draft_task_id: Optional[str]
+        :param timeout: Timeout for the queue request, overriding the client's:
+            seconds, or an ``aiohttp.ClientTimeout``. The job may still have
+            been queued and billed when it fires, with no ``queue_id`` to
+            retrieve it.
+        :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
 
         :return: Queue response containing ``model`` and ``queue_id``.
         :rtype: VideoQueueResponse
@@ -968,6 +974,7 @@ class Video(APIResource["VeniceClient"]):
             "video/queue",
             json_data=body,
             cast_to=VideoQueueResponse,
+            timeout=timeout,
         )
 
     async def quote(
@@ -1095,6 +1102,7 @@ class Video(APIResource["VeniceClient"]):
         resolution: str | None = None,
         hdr: bool | None = None,
         consents: VideoConsents | dict | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> VideoQueueResponse:
         """Queue the HD version of a Seedance 2.5 draft.
 
@@ -1122,6 +1130,10 @@ class Video(APIResource["VeniceClient"]):
         :param hdr: Upgrade to HDR output, as for :meth:`submit`. The API
             returns 400 when the model or resolution does not support HDR.
         :param consents: Provider consent attestations, as for :meth:`submit`.
+        :param timeout: Timeout for the queue request, overriding the client's:
+            seconds, or an ``aiohttp.ClientTimeout``. The job may still have
+            been queued and billed when it fires, with no ``queue_id`` to
+            retrieve it.
 
         :return: Queue response for the upgrade job; poll it like any other.
         :rtype: VideoQueueResponse
@@ -1152,6 +1164,7 @@ class Video(APIResource["VeniceClient"]):
             resolution=resolution,
             hdr=hdr,
             consents=consents,
+            timeout=timeout,
         )
 
     async def retrieve(
@@ -1414,6 +1427,7 @@ class Video(APIResource["VeniceClient"]):
         consents: VideoConsents | dict | None = None,
         draft: bool | None = None,
         draft_task_id: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> VideoJob:
         """Queue a video generation and return a :class:`VideoJob` for lifecycle management.
 
@@ -1425,6 +1439,10 @@ class Video(APIResource["VeniceClient"]):
             ) as job:
                 status = await job.wait()
                 await job.download("output.mp4", status)
+        :param timeout: Timeout for the queue request, not the wait for the job,
+            overriding the client's: seconds, or an ``aiohttp.ClientTimeout``. The job may still have
+            been queued and billed when it fires, with no ``queue_id`` to
+            retrieve it.
 
         :return: A :class:`VideoJob` handle.
         """
@@ -1472,6 +1490,7 @@ class Video(APIResource["VeniceClient"]):
             consents=consents,
             draft=draft,
             draft_task_id=draft_task_id,
+            timeout=timeout,
         )
         return VideoJob(client=self._client, queue_response=queue_response)
 
@@ -1481,6 +1500,7 @@ class Video(APIResource["VeniceClient"]):
         url: str,
         *,
         response_format: Literal["json"] = "json",
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> VideoTranscriptionResponse: ...
 
     @overload
@@ -1489,6 +1509,7 @@ class Video(APIResource["VeniceClient"]):
         url: str,
         *,
         response_format: Literal["text"],
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> str: ...
 
     async def transcribe(
@@ -1496,6 +1517,7 @@ class Video(APIResource["VeniceClient"]):
         url: str,
         *,
         response_format: Literal["json", "text"] = "json",
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> VideoTranscriptionResponse | str:
         """Transcribe a public video URL to text. The endpoint has been retired.
 
@@ -1512,6 +1534,9 @@ class Video(APIResource["VeniceClient"]):
         :param response_format: ``json`` (default) or ``text``. It makes no
             difference to the 410.
         :type response_format: Literal["json", "text"]
+        :param timeout: Timeout for this request, overriding the client's:
+            seconds, or an ``aiohttp.ClientTimeout``.
+        :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
 
         :return: Declared as the parsed response or a plain string per
             ``response_format``; no call reaches it, since the endpoint answers 410.
@@ -1533,6 +1558,7 @@ class Video(APIResource["VeniceClient"]):
                 "video/transcriptions",
                 json_data=body,
                 raw_response=True,
+                timeout=timeout,
             )
             try:
                 await read_body(raw_response)
@@ -1545,4 +1571,5 @@ class Video(APIResource["VeniceClient"]):
             "video/transcriptions",
             json_data=body,
             cast_to=VideoTranscriptionResponse,
+            timeout=timeout,
         )

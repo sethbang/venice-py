@@ -69,6 +69,8 @@ from typing import (
     Literal,
 )
 
+import aiohttp
+
 from .._resource import APIResource
 from ..exceptions import InvalidRequestError
 from ..types.api import EmbeddingsRequest, EmbeddingsResponse
@@ -98,6 +100,7 @@ class Embeddings(APIResource["VeniceClient"]):
         dimensions: int | None = None,
         encoding_format: Literal["float", "base64"] | None = None,
         user: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> EmbeddingsResponse:
         """
         Generates embeddings for input text(s) asynchronously.
@@ -128,6 +131,9 @@ class Embeddings(APIResource["VeniceClient"]):
         :param user: A unique identifier representing your end-user. This parameter
             is supported for compatibility with OpenAI clients but is discarded by
             the Venice API and does not affect the response.
+        :param timeout: Timeout for this request, overriding the client's:
+            seconds, or an ``aiohttp.ClientTimeout``.
+        :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
 
 
         :return: A response object containing the generated embeddings and usage data.
@@ -251,5 +257,7 @@ class Embeddings(APIResource["VeniceClient"]):
         body = embeddings_request.model_dump(exclude_none=True)
 
         # Make the API request and return the response
-        result = await self._client.post("embeddings", json_data=body, cast_to=EmbeddingsResponse)
+        result = await self._client.post(
+            "embeddings", json_data=body, cast_to=EmbeddingsResponse, timeout=timeout
+        )
         return result

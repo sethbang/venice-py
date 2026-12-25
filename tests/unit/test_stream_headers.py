@@ -13,6 +13,7 @@ import copy
 import json
 import pickle
 import threading
+import warnings
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime
@@ -214,3 +215,38 @@ def test_sync_client_stream_exposes_headers() -> None:
     _assert_probed_headers(headers)
     assert final.deprecation_info is not None
     assert final.deprecation_info.replacement_model_id == "new-model"
+
+
+@pytest.mark.asyncio
+async def test_responses_stream_exposes_headers() -> None:
+    async with _client() as client:
+        stream = await client.responses.create(model="old-model", input="hi", stream=True)
+        assert isinstance(stream, Stream)
+        assert stream.headers is None
+        async for _ in stream:
+            _assert_probed_headers(stream.headers)
+
+    _assert_probed_headers(stream.headers)
+
+
+@pytest.mark.asyncio
+async def test_stream_warns_that_a_plain_stream_subclass_is_ignored() -> None:
+    class Plain(Stream[Any]):
+        pass
+
+    async with _client() as client:
+        with pytest.warns(UserWarning, match="stream_cls=Plain is ignored"):
+            stream = await client.chat.completions.stream(
+                model="old-model", messages=MESSAGES, stream_cls=Plain
+            )
+        assert type(stream) is ChatStream
+        assert (await stream.collect()).choices[0].message.content == "hi"
+
+
+@pytest.mark.asyncio
+async def test_stream_without_stream_cls_does_not_warn() -> None:
+    async with _client() as client:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            stream = await client.chat.completions.stream(model="old-model", messages=MESSAGES)
+            assert (await stream.collect()).choices[0].message.content == "hi"

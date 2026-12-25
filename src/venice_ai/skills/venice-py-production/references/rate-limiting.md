@@ -76,7 +76,7 @@ except RateLimitError as e:
     response = await client.chat.completions.create(...)
 ```
 
-`e.retry_after_seconds` is parsed from the `Retry-After` header — authoritative when present. Fall back to your own backoff if it's `None` (some Venice routes don't emit `Retry-After`).
+`e.retry_after_seconds` is parsed from the `Retry-After` header — authoritative when present. If `SimpleRateLimiter` refuses a call without sending it, `e.response` is `None` and the value is the time left to wait. Fall back to your own backoff if `e.retry_after_seconds` is `None` (some Venice routes don't emit `Retry-After`).
 
 For a complete retry helper covering rate-limit + timeout + connection errors, see `retries.md`.
 

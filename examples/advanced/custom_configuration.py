@@ -9,7 +9,8 @@ Learn how to fine-tune Venice AI for specific use cases and environments.
 Two ways to build a client:
 
 - ``VeniceClient()`` directly: retry middleware with default ``RetryOptions``,
-  a 120s timeout and no client-side rate limiter.
+  a 120s timeout (a chat or responses stream may run longer) and no client-side
+  rate limiter.
 - ``VeniceClientFactory.create_client(config=VeniceAIConfig(...))``: the same
   client wired from a config object, including a rate limiter chosen by
   ``RateLimiterConfig.mode``.

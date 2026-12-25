@@ -13,11 +13,12 @@ set:
 
 - ``VeniceClientFactory.create_client(config=config)`` applies it.
 - ``VeniceClient(config=config)`` applies it.
-- ``VeniceClient()`` keeps its 120s default for every request.
+- ``VeniceClient()`` ignores it and keeps its own default: 120s for a request. A chat
+  or responses stream must start within 120s, then fails only after 120s of silence.
 
 With nothing setting the timeout, the two ways of using a config differ:
 
-- ``VeniceClient(config=config)`` keeps the client's own 120s.
+- ``VeniceClient(config=config)`` keeps the client's own default, as above.
 - ``VeniceClientFactory.create_client(config=config)`` uses the config's 30s field
   default, which also bounds streams. Pass a timeout if a long stream needs more.
 

@@ -59,6 +59,7 @@ await client.video.run(
     draft_task_id=None,                         # str | None — upgrade a draft; prefer client.video.upgrade_draft()
     elements=None,                              # list[VideoElement] | None — scene composition
     scene_image_urls=None,                      # list[str] | None — multi-shot composition
+    timeout=None,                               # float seconds | aiohttp.ClientTimeout | None — queue request only; a timed-out submit may still be queued and billed, with no queue_id
 )
 ```
 

@@ -610,6 +610,7 @@ class Image(APIResource["VeniceClient"]):
         style_preset: str | None = None,
         width: int | None = None,
         anon_user_id: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> ImageJob:
         """Build an :class:`ImageJob` for parallel-friendly image generation.
 
@@ -625,6 +626,8 @@ class Image(APIResource["VeniceClient"]):
 
         Accepts the same keyword arguments as :meth:`Image.create` minus the
         ``negative_prompt`` parameter (removed in v2.0.0).
+
+        ``timeout`` limits the request that :meth:`ImageJob.wait` sends.
 
         Returns:
             :class:`ImageJob` ready to use as an async context manager.
@@ -653,6 +656,7 @@ class Image(APIResource["VeniceClient"]):
             "steps": steps,
             "style_preset": style_preset,
             "width": width,
+            "timeout": timeout,
             "anon_user_id": anon_user_id,
         }
         # Drop None values so each kwarg behaves identically to a direct
@@ -1050,6 +1054,7 @@ class Image(APIResource["VeniceClient"]):
         image: str | bytes | BinaryIO | Path | None = None,
         image_url: str | None = None,
         anon_user_id: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> ImageBytes:
         """Remove background from an image (POST /image/background-remove).
 
@@ -1061,6 +1066,9 @@ class Image(APIResource["VeniceClient"]):
         :type image: Optional[Union[str, bytes, BinaryIO, Path]]
         :param image_url: HTTP/HTTPS URL of the image.
         :type image_url: Optional[str]
+        :param timeout: Timeout for this request, overriding the client's:
+            seconds, or an ``aiohttp.ClientTimeout``.
+        :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
 
         :return: The PNG image with a transparent background as :class:`~venice_ai.types.api.images.ImageBytes`, a ``bytes`` subclass that also carries the response headers (``content_safety_info``, ``request_id`` and the other accessors).
 
@@ -1100,6 +1108,7 @@ class Image(APIResource["VeniceClient"]):
                 json_data=payload,
                 headers=headers,
                 raw_response=True,
+                timeout=timeout,
             )
         elif image is not None:
             mode, image_bytes = await self._prepare_image_for_request(image)
@@ -1118,6 +1127,7 @@ class Image(APIResource["VeniceClient"]):
                     path="image/background-remove",
                     files=files,
                     headers=headers,
+                    timeout=timeout,
                 )
             else:
                 # JSON mode (base64 or data URI)
@@ -1131,6 +1141,7 @@ class Image(APIResource["VeniceClient"]):
                     json_data=payload,
                     headers=headers,
                     raw_response=True,
+                    timeout=timeout,
                 )
         else:
             raise ValueError("Either 'image' or 'image_url' must be provided")
@@ -1155,6 +1166,7 @@ class Image(APIResource["VeniceClient"]):
         disable_prompt_optimization_thinking: bool | None = None,
         transparent_background: bool | None = None,
         anon_user_id: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> ImageBytes:
         """Edit an image using several layered inputs (POST /image/multi-edit).
 
@@ -1208,6 +1220,9 @@ class Image(APIResource["VeniceClient"]):
         :param quality: Optional. Output quality for quality-aware models (e.g.
             GPT Image 2). Higher values can increase the request charge.
         :type quality: Optional[Literal["low", "medium", "high"]]
+        :param timeout: Timeout for this request, overriding the client's:
+            seconds, or an ``aiohttp.ClientTimeout``.
+        :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
 
         :return: The edited image as :class:`~venice_ai.types.api.images.ImageBytes`, a ``bytes`` subclass that also carries the response headers (``content_safety_info``, ``request_id`` and the other accessors).
 
@@ -1312,6 +1327,7 @@ class Image(APIResource["VeniceClient"]):
             json_data=payload,
             headers=headers,
             raw_response=True,
+            timeout=timeout,
         )
 
         return await _read_binary_response(response)
@@ -1344,6 +1360,7 @@ class Image(APIResource["VeniceClient"]):
         output_compression: int | None = None,
         user: str | None = None,
         anon_user_id: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> SimpleImageGenerationResponse:
         """Generate an image via the OpenAI-compatible ``POST /images/generations`` endpoint.
 
@@ -1372,6 +1389,8 @@ class Image(APIResource["VeniceClient"]):
             relaxes it.
         :param output_compression: 0–100; OpenAI-compatibility flag.
         :param user: End-user identifier; OpenAI-compatibility flag.
+        :param timeout: Timeout for this request, overriding the client's:
+            seconds, or an ``aiohttp.ClientTimeout``.
 
         :return: :class:`SimpleImageGenerationResponse` with ``created`` and
             ``data`` (a list of :class:`SimpleImageData`, each with
@@ -1394,5 +1413,8 @@ class Image(APIResource["VeniceClient"]):
         )
         body = request.model_dump(exclude_none=True)
         return await self._client.post(
-            "images/generations", json_data=body, cast_to=SimpleImageGenerationResponse
+            "images/generations",
+            json_data=body,
+            cast_to=SimpleImageGenerationResponse,
+            timeout=timeout,
         )

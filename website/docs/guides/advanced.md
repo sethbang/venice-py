@@ -48,6 +48,10 @@ included. `VeniceClient` uses `timeout=` if given, then a timeout the config set
 120-second default. `VeniceClientFactory` uses the config's value even when unset,
 which is 30 seconds.
 
+With no timeout set anywhere, a chat or responses stream has no limit on its length.
+Its response must start within 120 seconds of sending the request; after that, it
+fails only after 120 seconds of silence.
+
 Every preset sets a timeout, so `VeniceClient(config=preset)` uses it:
 
 | Preset | Timeout |
@@ -65,9 +69,56 @@ A long reasoning stream can outlast these and the factory's 30 seconds. Pass
 client = VeniceClient(config=create_production_config(redis_url=url), timeout=300)
 ```
 
+To change it for one request, pass `timeout=` to `chat.completions.create()`,
+`chat.completions.stream()`, `responses.create()` or any other method that takes it:
+the image, audio, video, music, embedding, decision and augment calls that can be
+slow do. A number of seconds limits the whole request, a stream included; an
+`aiohttp.ClientTimeout` can limit the silence between chunks as well:
+
+```python
+stream = await client.chat.completions.stream(
+    model=model,
+    messages=messages,
+    timeout=aiohttp.ClientTimeout(total=900, connect=5, sock_read=60),
+)
+```
+
+`sock_read` starts only once the request body has been sent, so with `total=None` a
+stalled upload is never cut off. Set a `total` too.
+
+With the `SIMPLE` rate limiter, a call's `timeout=` also limits its total wait for rate
+limits, whether its own `429`s or other calls' cause it. Without one, only the waits after
+its own `429`s are limited, to 60 seconds in total, whatever the client's timeout is. A
+wait that would exceed the limit raises `RateLimitError` at once. If the call received no
+`429` itself, that error's `response` is `None` and `retry_after_seconds` is the time left
+to wait.
+
+With the adaptive rate limiter, `SchedulerConfig.request_timeout` limits how long a
+dispatched request may wait for its response to start. Past it, a non-streaming call
+raises the limiter's own `RateLimiterError`, and a stream raises `VeniceError` with
+that error as its `__cause__`. Left unset, the factory sets it to the HTTP timeout
+plus 30 seconds (at most 300), so an HTTP timeout below 300 seconds fires first and
+you get `APITimeoutError`. For a longer HTTP timeout, or a longer per-call `timeout=`,
+which does not raise this limit, set `SchedulerConfig(request_timeout=...)` too.
+Above 300 seconds, the Redis backend may stop counting a request that is still
+waiting, so the limiter can briefly allow more requests than your limit and you may
+see extra 429s.
+
+A call you cancel, or end with `asyncio.wait_for()`, while it waits in one of the
+SDK's rate limiters is never sent. If its request is already in flight, the connection is
+closed and its limiter slot is freed, but Venice may still bill for work it has started. A
+custom `rate_limiter=` that runs requests in a task of its own may still send a cancelled
+call, or let its request finish.
+
+In the adaptive rate limiter, a cancelled call stays in the queue until its turn comes and
+is dropped then. With the in-memory backend it still uses up one request of the limiter's
+own estimate of your remaining limit, so cancelling many calls can delay later ones.
+
 A config you dump and reload has every field set, the timeout included, so a config
 that never set one comes back with 30 seconds rather than the client's 120. Dump with
-`config.model_dump(exclude_unset=True)` to keep it unset.
+`config.model_dump(exclude_unset=True)` to keep it unset. A full dump also pins
+`SchedulerConfig.request_timeout` at 30 seconds, so it no longer follows the HTTP
+timeout; `exclude_unset=True` avoids that too.
 
 **Where the API key comes from:** every entry point (`VeniceClient`,
 `SyncVeniceClient`, `VeniceClientFactory`) resolves it in one order: an explicit

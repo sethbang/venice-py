@@ -19,12 +19,14 @@ returned :class:`~venice_ai.streaming.Stream` yields
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterable, Sequence
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
+
+import aiohttp
 
 from .._resource import APIResource
 from ..exceptions import InvalidRequestError
-from ..streaming import Stream
+from ..streaming import Stream, _ResponseSlot
 from ..types.api.requests.common import Tool
 from ..types.api.requests.responses import (
     PromptCacheRetention,
@@ -97,6 +99,7 @@ class Responses(APIResource["VeniceClient"]):
         venice_parameters: Any | None = None,
         anon_user_id: str | None = None,
         stream: Literal[False] = False,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> ResponsesResponse: ...
 
     @overload
@@ -121,7 +124,8 @@ class Responses(APIResource["VeniceClient"]):
         venice_parameters: Any | None = None,
         anon_user_id: str | None = None,
         stream: Literal[True],
-    ) -> AsyncIterable[ResponsesStreamEvent]: ...
+        timeout: float | aiohttp.ClientTimeout | None = None,
+    ) -> Stream[ResponsesStreamEvent]: ...
 
     @overload
     async def create(
@@ -145,7 +149,8 @@ class Responses(APIResource["VeniceClient"]):
         venice_parameters: Any | None = None,
         anon_user_id: str | None = None,
         stream: bool,
-    ) -> ResponsesResponse | AsyncIterable[ResponsesStreamEvent]: ...
+        timeout: float | aiohttp.ClientTimeout | None = None,
+    ) -> ResponsesResponse | Stream[ResponsesStreamEvent]: ...
 
     async def create(
         self,
@@ -168,7 +173,8 @@ class Responses(APIResource["VeniceClient"]):
         venice_parameters: Any | None = None,
         anon_user_id: str | None = None,
         stream: bool = False,
-    ) -> ResponsesResponse | AsyncIterable[ResponsesStreamEvent]:
+        timeout: float | aiohttp.ClientTimeout | None = None,
+    ) -> ResponsesResponse | Stream[ResponsesStreamEvent]:
         """Create a response using the Responses API (beta).
 
         Wraps ``POST /api/v1/responses``. Each call is stateless - no
@@ -219,14 +225,22 @@ class Responses(APIResource["VeniceClient"]):
                 fields set here are sent.
             stream: When ``True``, returns an async iterator of
                 :class:`ResponsesStreamEvent` chunks parsed from
-                Server-Sent Events. Default ``False`` returns a single
+                Server-Sent Events, whose ``headers`` holds the response
+                headers from the first event on. Default ``False`` returns a single
                 :class:`ResponsesResponse`.
+            timeout: Timeout for this request, overriding the client's: seconds,
+                or an ``aiohttp.ClientTimeout``. It is not sent to the API.
+                Seconds limit the whole request, a stream's full duration
+                included. To limit only the silence between events, pass
+                ``aiohttp.ClientTimeout(total=None, sock_read=30)``. That
+                limit starts once the request body is sent, and again for each
+                retried attempt.
 
         Returns:
             :class:`ResponsesResponse` with typed ``output`` blocks
             (reasoning, message, function_call, custom_tool_call,
             tool_search_call, web_search_call), or an
-            ``AsyncIterable[ResponsesStreamEvent]`` when ``stream=True``.
+            ``Stream[ResponsesStreamEvent]`` when ``stream=True``.
 
         Raises:
             InvalidRequestError: If parameters fail server-side validation
@@ -300,15 +314,19 @@ class Responses(APIResource["VeniceClient"]):
 
         if stream:
             body["stream"] = True
+            slot = _ResponseSlot()
             raw_iterator = self._client._stream_request(
                 method="POST",
                 path="responses",
                 json_data=body,
                 cast_to=ResponsesStreamEvent,
+                timeout=timeout,
+                on_response=slot.set,
             )
-            return cast(
-                AsyncIterable[ResponsesStreamEvent],
-                Stream(raw_iterator, client=self._client),
-            )
+            events = Stream(raw_iterator, client=self._client)
+            events._response_slot = slot
+            return events
 
-        return await self._client.post("responses", json_data=body, cast_to=ResponsesResponse)
+        return await self._client.post(
+            "responses", json_data=body, cast_to=ResponsesResponse, timeout=timeout
+        )

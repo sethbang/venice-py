@@ -804,6 +804,7 @@ class Audio(APIResource["VeniceClient"]):
         response_format: Literal["json"] | None = None,
         timestamps: bool | None = None,
         language: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> AudioTranscriptionResponse: ...
 
     @overload
@@ -815,6 +816,7 @@ class Audio(APIResource["VeniceClient"]):
         response_format: Literal["text"],
         timestamps: bool | None = None,
         language: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> str: ...
 
     async def transcribe(
@@ -825,6 +827,7 @@ class Audio(APIResource["VeniceClient"]):
         response_format: str | None = None,
         timestamps: bool | None = None,
         language: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> AudioTranscriptionResponse | str:
         """Transcribe audio to text (POST /audio/transcriptions).
 
@@ -849,6 +852,9 @@ class Audio(APIResource["VeniceClient"]):
         :type timestamps: Optional[bool]
         :param language: Language of the input audio (e.g., ``"en"``).
         :type language: Optional[str]
+        :param timeout: Timeout for this request, overriding the client's:
+            seconds, or an ``aiohttp.ClientTimeout``.
+        :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
 
         :return: Either the parsed :class:`AudioTranscriptionResponse` (for
             ``"json"`` / default) or the plain transcript ``str`` (for
@@ -908,6 +914,7 @@ class Audio(APIResource["VeniceClient"]):
             path="audio/transcriptions",
             files=files_dict,
             data=form_data,
+            timeout=timeout,
         )
 
         # response_format="text" yields a text/plain body (possibly empty) that
@@ -933,6 +940,7 @@ class Audio(APIResource["VeniceClient"]):
         *,
         file: str | bytes | BinaryIO | Path,
         model: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> ClonedVoice:
         """Clone a voice from an audio sample (POST /v1/audio/voices).
 
@@ -959,6 +967,9 @@ class Audio(APIResource["VeniceClient"]):
             omitted, the API applies its default (``tts-chatterbox-hd``); the
             chosen model is returned on :attr:`ClonedVoice.model`.
         :type model: Optional[str]
+        :param timeout: Timeout for this request, overriding the client's:
+            seconds, or an ``aiohttp.ClientTimeout``.
+        :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
         :return: The cloned-voice handle and its paired model.
         :rtype: ClonedVoice
         :raises ValueError: If ``model`` is provided and invalid, or the file cannot be read.
@@ -979,6 +990,7 @@ class Audio(APIResource["VeniceClient"]):
             path="audio/voices",
             files=files_dict,
             data=form_data,
+            timeout=timeout,
         )
         if isinstance(response, dict):
             return ClonedVoice.model_validate(response)

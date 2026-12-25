@@ -90,9 +90,12 @@ async with VeniceClient() as client:
 **Resolution tier + timeout** — `edit()` and `multi_edit()` accept
 `resolution="1K" | "2K" | "4K"` for models with resolution-based pricing (other
 models reject it with a 400 — catch `InvalidRequestError` and retry without).
-`edit()` and `upscale()` also take `timeout=` (a float in seconds or an
-`aiohttp.ClientTimeout`) — raise it for large/high-res jobs that outlast the
-default.
+Every image method that sends a render also takes `timeout=` (a float in seconds
+or an `aiohttp.ClientTimeout`) — raise it for large/high-res jobs that outlast the
+default. So do `audio.transcribe()`, `audio.create_voice()`, and the `submit()` and
+`run()` methods for video and music, where it limits only the queue request. Don't
+set it low there: a submit that times out may still have been queued and billed,
+and you won't have its `queue_id`.
 
 ## Audio — TTS via `client.audio.create_speech`
 

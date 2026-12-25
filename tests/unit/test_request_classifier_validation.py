@@ -188,17 +188,12 @@ class TestPriorityTimeoutClientIdValidation:
         assert "Invalid request priority" in str(exc_info.value)
 
     @pytest.mark.asyncio
-    async def test_classify_invalid_timeout_raises_value_error(self, classifier):
-        """Test that invalid timeout raises ValueError (lines 309-310)."""
-        with pytest.raises(ValueError) as exc_info:
-            await classifier.classify(
-                {
-                    "endpoint": "chat/completions",
-                    "model": "gpt-4",
-                    "timeout": 500.0,  # Out of range (max is 300)
-                }
-            )
-        assert "Invalid request timeout" in str(exc_info.value)
+    async def test_classify_accepts_a_long_timeout(self, classifier):
+        """A request may run longer than 300 s; the classifier sets no upper bound."""
+        metadata = await classifier.classify(
+            {"endpoint": "chat/completions", "model": "gpt-4", "timeout": 900.0}
+        )
+        assert metadata.timeout == 900.0
 
     @pytest.mark.asyncio
     async def test_classify_zero_timeout_raises_value_error(self, classifier):

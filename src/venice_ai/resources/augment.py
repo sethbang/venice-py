@@ -20,6 +20,8 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO, Literal, cast, overload
 
+import aiohttp
+
 from .._resource import APIResource
 from ..types.api.augment import (
     AugmentScrapeRequest,
@@ -83,12 +85,17 @@ def _sniff_content_type(content: bytes) -> str | None:
 class Augment(APIResource["VeniceClient"]):
     """Provides access to Venice's Augment (web-scrape / search / text-parse) API."""
 
-    async def scrape(self, *, url: str) -> AugmentScrapeResponse:
+    async def scrape(
+        self, *, url: str, timeout: float | aiohttp.ClientTimeout | None = None
+    ) -> AugmentScrapeResponse:
         """Fetch a URL and return its contents as markdown.
 
         :param url: Publicly accessible URL to scrape. Must start with ``http://``
             or ``https://``.
         :type url: str
+        :param timeout: Timeout for this request, overriding the client's:
+            seconds, or an ``aiohttp.ClientTimeout``.
+        :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
 
         :return: :class:`AugmentScrapeResponse` with ``url``, ``content``, and ``format``.
         :rtype: AugmentScrapeResponse
@@ -105,7 +112,7 @@ class Augment(APIResource["VeniceClient"]):
         request = AugmentScrapeRequest(url=url)
         body = request.model_dump(exclude_none=True)
         return await self._client.post(
-            "augment/scrape", json_data=body, cast_to=AugmentScrapeResponse
+            "augment/scrape", json_data=body, cast_to=AugmentScrapeResponse, timeout=timeout
         )
 
     async def search(
@@ -114,6 +121,7 @@ class Augment(APIResource["VeniceClient"]):
         query: str,
         limit: int | None = None,
         search_provider: SearchProvider | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> AugmentSearchResponse:
         """Run a web search and return structured results.
 
@@ -124,6 +132,9 @@ class Augment(APIResource["VeniceClient"]):
         :param search_provider: ``"brave"`` (default; ZDR privacy), ``"exa"``
             (ZDR privacy) or ``"google"`` (proxied / anonymised).
         :type search_provider: Optional[SearchProvider]
+        :param timeout: Timeout for this request, overriding the client's:
+            seconds, or an ``aiohttp.ClientTimeout``.
+        :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
 
         :return: :class:`AugmentSearchResponse` with ``query`` and ``results``.
         :rtype: AugmentSearchResponse
@@ -145,7 +156,7 @@ class Augment(APIResource["VeniceClient"]):
         )
         body = request.model_dump(exclude_none=True)
         return await self._client.post(
-            "augment/search", json_data=body, cast_to=AugmentSearchResponse
+            "augment/search", json_data=body, cast_to=AugmentSearchResponse, timeout=timeout
         )
 
     @overload
@@ -156,6 +167,7 @@ class Augment(APIResource["VeniceClient"]):
         response_format: Literal["json"] = "json",
         content_type: str | None = None,
         filename: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> AugmentTextParserResponse: ...
 
     @overload
@@ -166,6 +178,7 @@ class Augment(APIResource["VeniceClient"]):
         response_format: Literal["text"],
         content_type: str | None = None,
         filename: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> str: ...
 
     async def parse_text(
@@ -175,6 +188,7 @@ class Augment(APIResource["VeniceClient"]):
         response_format: Literal["json", "text"] = "json",
         content_type: str | None = None,
         filename: str | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> AugmentTextParserResponse | str:
         """Extract text from a document file (PDF, DOCX, PPTX, XLSX, TXT).
 
@@ -196,6 +210,9 @@ class Augment(APIResource["VeniceClient"]):
             from the extension when the latter is not given. Ignored when ``file``
             is a path.
         :type filename: Optional[str]
+        :param timeout: Timeout for this request, overriding the client's:
+            seconds, or an ``aiohttp.ClientTimeout``.
+        :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
 
         :return: Either :class:`AugmentTextParserResponse` or plain ``str``
             depending on ``response_format``.
@@ -244,6 +261,7 @@ class Augment(APIResource["VeniceClient"]):
             files=files_dict,
             data=form_data,
             headers=accept_headers,
+            timeout=timeout,
         )
 
         if response_format == "text":

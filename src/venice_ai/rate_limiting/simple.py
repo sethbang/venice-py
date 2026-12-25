@@ -14,6 +14,7 @@ use ADAPTIVE mode with the adaptive-rate-limiter package.
 
 import asyncio
 import logging
+import math
 import random
 import time
 from collections.abc import Awaitable, Callable
@@ -30,6 +31,14 @@ if TYPE_CHECKING:
     from .._queue_types import RequestMetadata
 
 logger = logging.getLogger(__name__)
+
+
+def _finite_float(value: str) -> float:
+    """Parse a header's number, raising ``ValueError`` for infinity and NaN too."""
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"not a finite number: {value!r}")
+    return number
 
 
 class RateLimiterProtocol(Protocol):
@@ -391,7 +400,7 @@ class SimpleRateLimiter:
         retry_after = headers.get("retry-after")
         if retry_after:
             try:
-                wait_time = float(retry_after)
+                wait_time = _finite_float(retry_after)
             except ValueError:
                 wait_time = self._calculate_backoff(state.consecutive_failures)
         else:
@@ -464,7 +473,7 @@ class SimpleRateLimiter:
         is uniform across the SDK.
         """
         try:
-            val = float(reset_str)
+            val = _finite_float(reset_str)
         except ValueError:
             # Default to 60 seconds
             return time.time() + 60.0
@@ -562,15 +571,22 @@ class SimpleRateLimiter:
             The response from executing request_func
 
         Raises:
-            RateLimitError: If max retries exceeded while rate limited
+            RateLimitError: If max retries exceeded while rate limited, or if a
+                wait would exceed ``metadata.timeout``. That limits the backoffs
+                after the call's own 429s and, if
+                ``metadata.timeout_from_caller`` is set, all its other waits too.
+                If the call received no 429 itself, the error has no response,
+                and ``retry_after_seconds`` is the time left to wait.
         """
         from ..exceptions import RateLimitError
 
         model = metadata.model_id
         last_rate_limit_error: Exception | None = None
-        # Total time spent in retry backoff, so it can be held under the
-        # caller's own deadline rather than silently outlasting it.
-        total_backoff = 0.0
+        # A timeout the caller set limits all of the call's waits together. A
+        # default limits only the backoffs after its own 429s: in a large batch,
+        # waiting longer than that for limits other calls ran into is normal.
+        limit_every_wait = getattr(metadata, "timeout_from_caller", False)
+        waited = 0.0  # The waits that count, in seconds.
 
         for attempt in range(self.max_retries + 1):
             # Check rate limit before proceeding (based on local state)
@@ -589,8 +605,12 @@ class SimpleRateLimiter:
                             message=f"Rate limit for model {model} - local state indicates exhausted limits",
                             response=None,
                             body={"error": "Rate limit exhausted based on response headers"},
+                            retry_after_seconds=math.ceil(wait_time),
                         )
                 else:
+                    if limit_every_wait:
+                        self._refuse_long_wait(metadata, waited, wait_time, last_rate_limit_error)
+                        waited += wait_time
                     logger.info(
                         f"Rate limited on {model}, waiting {wait_time:.1f}s "
                         f"(attempt {attempt + 1}/{self.max_retries + 1})"
@@ -654,22 +674,8 @@ class SimpleRateLimiter:
                 if getattr(rate_limit_error, "is_error_budget", False):
                     wait_time = max(wait_time, self.ERROR_BUDGET_WINDOW_SECONDS)
 
-                # Waiting past the caller's deadline serves nobody: they would
-                # get neither the response nor their timeout on time. Surface
-                # the rate-limit error instead.
-                call_timeout = getattr(metadata, "timeout", None)
-                if (
-                    isinstance(call_timeout, (int, float))
-                    and not isinstance(call_timeout, bool)
-                    and total_backoff + wait_time > call_timeout
-                ):
-                    logger.info(
-                        f"Not retrying {model} after 429: a {wait_time:.1f}s backoff would "
-                        f"exceed the {call_timeout:.1f}s request timeout"
-                    )
-                    raise rate_limit_error
-
-                total_backoff += wait_time
+                self._refuse_long_wait(metadata, waited, wait_time, rate_limit_error)
+                waited += wait_time
 
                 logger.info(
                     f"Received 429 on {model}, retrying after {wait_time:.1f}s "
@@ -689,6 +695,50 @@ class SimpleRateLimiter:
             raise last_rate_limit_error
         # Final fallback - this really shouldn't happen
         raise RuntimeError(f"Rate limit retry exhausted for model {model} without error")
+
+    @staticmethod
+    def _refuse_long_wait(
+        metadata: "RequestMetadata",
+        waited: float,
+        wait_time: float,
+        received: Exception | None,
+    ) -> None:
+        """Raise if waiting *wait_time* more would exceed ``metadata.timeout``.
+
+        Waiting past the caller's deadline serves nobody: they would get
+        neither the response nor their timeout on time.
+
+        Args:
+            metadata: The request's metadata, whose ``timeout`` is the limit.
+            waited: Seconds already waited that count towards the limit.
+            wait_time: Seconds it would wait next.
+            received: The error for the last 429 the call received, if any.
+                It is raised in preference to a new one, which has no response.
+
+        Raises:
+            RateLimitError: If the wait is too long.
+        """
+        from ..exceptions import RateLimitError
+
+        limit = getattr(metadata, "timeout", None)
+        if not isinstance(limit, (int, float)) or isinstance(limit, bool):
+            return
+        if waited + wait_time <= limit:
+            return
+
+        model = metadata.model_id
+        already = f" after {waited:.1f}s already waited" if waited else ""
+        reason = f"a {wait_time:.1f}s wait{already} would exceed the {limit:g}s this call may wait"
+        logger.info(f"Not waiting for the rate limit on {model}: {reason}")
+        if received is not None:
+            raise received
+        raise RateLimitError(
+            message=f"Rate limit for model {model}: {reason}",
+            response=None,
+            body={"error": "Rate limit in effect before the request was sent"},
+            # Rounded up, so that waiting this long is enough.
+            retry_after_seconds=math.ceil(wait_time),
+        )
 
     async def _parse_response_body(self, response: Any) -> Any:
         """Parse response body for error context."""

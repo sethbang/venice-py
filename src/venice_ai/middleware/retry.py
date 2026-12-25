@@ -58,7 +58,10 @@ between 0 and :attr:`RetryOptions.max_retry_after` seconds; a longer one means
 the failure is surfaced instead of waited out.
 
 A total request timeout (``aiohttp.ClientTimeout(total=...)``) covers every
-attempt and every backoff sleep, so retries never extend it.
+attempt and every backoff sleep, so retries never extend it. A timeout without a
+total limits each attempt. The default for chat and responses streams has no
+total, but the client separately limits the time until the response headers
+arrive, across all attempts.
 """
 
 import asyncio

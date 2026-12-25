@@ -349,9 +349,15 @@ class UnprocessableEntityError(APIError):
 class RateLimitError(APIError):
     """Raised for 429 Too Many Requests errors when rate limits are exceeded.
 
+    ``SimpleRateLimiter`` also raises it, without sending the request, when a
+    limit already in effect would make the call wait longer than its
+    ``timeout=``, or is still in effect when its retries run out. Then
+    ``response`` and ``status_code`` are ``None``.
+
     Attributes:
         retry_after_seconds: Seconds to wait before retrying, parsed from the
-            ``Retry-After`` header (may be ``None``).
+            ``Retry-After`` header (may be ``None``), or the time left to wait
+            if the request was not sent.
         remaining_requests: Requests remaining in the current window, if reported.
         reset_requests_timestamp: Absolute Unix timestamp **in seconds** when
             the request limit resets, normalized from the millisecond-epoch

@@ -244,7 +244,15 @@ class SchedulerConfig(BaseModel):
     # === Request Processing ===
 
     request_timeout: float = Field(
-        default=30.0, gt=0, le=3600, description="Request timeout duration in seconds"
+        default=30.0,
+        gt=0,
+        le=3600,
+        description="How long the adaptive rate limiter lets a dispatched request wait "
+        "for its response to start before it fails it with its own timeout error. Left "
+        "unset, VeniceClientFactory uses the HTTP timeout plus 30 seconds (at most 300), "
+        "so an HTTP timeout below 300 seconds fires first; for a longer one, set this "
+        "too. Above 300 seconds, the Redis backend may stop counting a request that is "
+        "still waiting.",
     )
 
     enable_priority_scheduling: bool = Field(

@@ -142,7 +142,7 @@ except asyncio.CancelledError:
     pass
 ```
 
-The internal semaphore releases slots as cancelled coroutines exit, so cancellation is clean. (For long-running individual calls — e.g., 60-second chat completions — cancellation may not interrupt the HTTP request itself; aiohttp will close the connection on next await.)
+The internal semaphore releases slots as cancelled coroutines exit, so cancellation is clean. A call still waiting in one of the SDK's rate limiters is never sent. A request already in flight has its connection closed, but Venice may still bill for work it has started. A custom `rate_limiter=` that runs requests in its own task may still send a cancelled call or let its request finish.
 
 ## Common bugs
 

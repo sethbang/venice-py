@@ -623,6 +623,7 @@ class Music(APIResource["VeniceClient"]):
         reference_audio_urls: list[str] | None = None,
         style_instructions: str | None = None,
         temperature: float | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> MusicQueueResponse:
         """Queue a music generation request.
 
@@ -677,6 +678,10 @@ class Music(APIResource["VeniceClient"]):
                 reports ``supports_temperature=true``. A ``ValueError`` is
                 raised before sending when the value is outside the model's
                 ``min_temperature`` to ``max_temperature``.
+            timeout: Timeout for the queue request, overriding the client's:
+                seconds, or an ``aiohttp.ClientTimeout``. The job may still
+                have been queued and billed when it fires, with no ``queue_id``
+                to retrieve it.
 
         Returns:
             :class:`MusicQueueResponse` containing the ``queue_id`` to poll
@@ -720,6 +725,7 @@ class Music(APIResource["VeniceClient"]):
             "audio/queue",
             json_data=body,
             cast_to=MusicQueueResponse,
+            timeout=timeout,
         )
 
     async def quote(
@@ -955,6 +961,7 @@ class Music(APIResource["VeniceClient"]):
         reference_audio_urls: list[str] | None = None,
         style_instructions: str | None = None,
         temperature: float | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> MusicJob:
         """Submit a music generation and return a managed :class:`MusicJob`.
 
@@ -988,6 +995,10 @@ class Music(APIResource["VeniceClient"]):
             style_instructions: Delivery instructions that steer how the
                 prompt is read (see :meth:`submit`).
             temperature: Sampling temperature (see :meth:`submit`).
+            timeout: Timeout for the queue request, not the wait for the job,
+                overriding the client's: seconds, or an ``aiohttp.ClientTimeout``. The job may still
+                have been queued and billed when it fires, with no ``queue_id``
+                to retrieve it.
 
         Returns:
             A :class:`MusicJob` ready to use as an async context manager.
@@ -1030,6 +1041,7 @@ class Music(APIResource["VeniceClient"]):
             reference_audio_urls=reference_audio_urls,
             style_instructions=style_instructions,
             temperature=temperature,
+            timeout=timeout,
         )
         return MusicJob(client=self._client, queue_response=queue_response)
 
