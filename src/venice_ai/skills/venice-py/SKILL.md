@@ -86,13 +86,10 @@ async with VeniceClient() as client:
 ## Streaming
 
 ```python
-from venice_ai.types.api import StreamOptions
-
 async with VeniceClient() as client:
     stream = await client.chat.completions.stream(
         model=await client.models.resolve_chat(),
         messages=[UserMessage(content="Tell me a story.")],
-        stream_options=StreamOptions(include_usage=True),   # required for final_response.usage
     )
     async with stream:                                       # mandatory — guarantees cleanup
         async for chunk in stream.collect_with_deltas():    # yields deltas AND populates final_response
@@ -105,7 +102,7 @@ async with VeniceClient() as client:
 
 **Pick one iterator:** `stream.collect_with_deltas()` (deltas + populates `final_response`), `stream.text_deltas()` (deltas only, lighter, **does NOT populate `final_response`**), or `await stream.collect()` (no live deltas; returns response). Bare `async for chunk in stream:` without `async with` leaks connections.
 
-To get `final_response.usage`, you need BOTH `StreamOptions(include_usage=True)` AND `collect_with_deltas()`/`collect()`. See `references/streaming.md` for concurrent streams, partial-failure recovery, animated rendering.
+`final_response.usage` needs `collect_with_deltas()` or `collect()`; the SDK always asks the server for usage, so no `stream_options` is needed. To see reasoning or tool calls while they stream, pass `on_chunk=`. See `references/streaming.md` for concurrent streams, partial-failure recovery, animated rendering.
 
 ## Tool calling — the v2 idiom
 
@@ -322,7 +319,7 @@ See `references/migration-v1-to-v2.md` for the full v2 breaking-change list with
 7. **Passing `tool_from_function(fn)` results in `tools=[...]` to `run_with_tools`** — pre-2.0 the SDK accepted the schema but stored the handler as `None`, producing an unrunnable agent that only failed mid-loop when the model invoked the tool. As of 2.0 this raises `ValueError` at the call site. Either way, the fix is the same: pass bare callables to `run_with_tools`. Use `Tool` objects only with the low-level `chat.completions.create(tools=[...])` path where the caller dispatches.
 8. **Expecting the default `on_tool_error` to surface tool exceptions** — by design it logs them AND formats them for the model so the model can self-correct. Pass a custom `on_tool_error=` that re-raises if you want strict propagation.
 9. **Treating `response.parsed` as the typed Pydantic instance** — it returns raw `dict | list | None`. For the typed instance use `response.parse_as(Cls)`, or use `client.chat.completions.parse(..., response_format=Cls)` whose `result.parsed` IS typed.
-10. **Forgetting `StreamOptions(include_usage=True)`** then complaining that `final_response.usage` is None. (Both this AND `collect_with_deltas`/`collect` are required to populate it.)
+10. **Adding `stream_options=StreamOptions(include_usage=True)` to get usage** — harmless but unnecessary: the SDK always requests it. If `final_response.usage` is None, the stream was read with `text_deltas()` or not to its end.
 11. **Calling `client.audio.generate_music(...)`** — not a v2 method; music is its own resource — use `client.music.run(...)`.
 12. **`await` on `SyncVeniceClient` methods** — they're sync; the wrapper proxies an internal event loop.
 13. **Catching bare `Exception`** instead of the typed subclass — drops the structured info (`retry_after_seconds`, payment instructions, deprecation warnings).

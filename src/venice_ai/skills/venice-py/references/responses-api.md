@@ -42,7 +42,7 @@ Returns `ResponsesResponse` (typed; not the same shape as `ChatCompletionRespons
 | Token limit | `max_completion_tokens` | `max_output_tokens` |
 | Output | `response.choices[0].message.content` | `response.output` (list of typed blocks) |
 | Reasoning | `reasoning_effort` kwarg | `reasoning={"effort": "...", "summary": "..."}` |
-| Streaming | `client.chat.completions.stream(...)` → `ChatStream` | `create(stream=True)` → `AsyncIterable[ResponsesStreamEvent]` |
+| Streaming | `client.chat.completions.stream(...)` → `ChatStream` | `create(stream=True)` → `Stream[ResponsesStreamEvent]` |
 | Structured output | `parse()` / `response_format=`, validated into a pydantic model | `text={"format": ...}`, a JSON string you parse yourself |
 
 ## Conversations are stateless
@@ -262,13 +262,17 @@ for block in response.output:
 stream = await client.responses.create(
     model=...,
     input="Tell me a story.",
-    stream=True,                                # returns AsyncIterable[ResponsesStreamEvent]
+    stream=True,                                # returns Stream[ResponsesStreamEvent]
 )
 async for event in stream:
     print(event.type, getattr(event, "delta", ""))
 ```
 
 Events are `ResponsesStreamEvent` envelopes: `type` plus the event's fields as attributes. In translated mode reasoning streams as `response.reasoning.delta`, and web search sends a `response.web_search.done` event before the answer. There's no `text_deltas()` / `collect_with_deltas()` helper here.
+
+The returned stream has `stream.headers`: the response headers from the first event on, `None` before it.
+
+`create()` takes `timeout=` (seconds or an `aiohttp.ClientTimeout`) to override the client's timeout for one request, streamed or not.
 
 ## Hosted tools
 

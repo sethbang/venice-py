@@ -7,7 +7,7 @@ Sourced from `src/venice_ai/streaming.py` and `src/venice_ai/resources/chat/comp
 ```python
 import asyncio, sys
 from venice_ai import VeniceClient
-from venice_ai.types.api import UserMessage, SystemMessage, StreamOptions
+from venice_ai.types.api import UserMessage, SystemMessage
 
 
 async def main() -> None:
@@ -18,7 +18,6 @@ async def main() -> None:
                 SystemMessage(content="You are concise."),
                 UserMessage(content="Tell me a story about a robot."),
             ],
-            stream_options=StreamOptions(include_usage=True),    # see "Two prerequisites" below
             max_completion_tokens=300,
             temperature=0.7,
         )
@@ -46,12 +45,28 @@ async def main() -> None:
 
 If you reach for `text_deltas()` and then try to read `stream.final_response.usage`, you get `None`. This is the most common streaming bug.
 
-## Two prerequisites for `final_response.usage` to be populated
+### Reasoning and tool calls while they stream: `on_chunk=`
 
-1. **`stream_options=StreamOptions(include_usage=True)`** on the `stream(...)` call. Without this, the server doesn't emit a final usage chunk, and `final_response.usage` stays `None` even with `collect_with_deltas()`.
-2. **`collect_with_deltas()` or `collect()`** — `text_deltas()` doesn't store the final response, so even if the usage is in the stream, you can't access it.
+`collect_with_deltas()` yields text only. To also see each raw chunk, pass `on_chunk=` (`collect()` takes it too). The callback gets every `ChatCompletionChunk` before that chunk's text is yielded, already decrypted under E2EE:
 
-Both are required.
+```python
+def show_reasoning(chunk) -> None:
+    for choice in chunk.choices:
+        if choice.delta.reasoning_content and not choice.delta.reasoning_encrypted:
+            print(choice.delta.reasoning_content, end="", flush=True)
+
+
+async with stream:
+    async for text in stream.collect_with_deltas(on_chunk=show_reasoning):
+        print(text, end="", flush=True)
+    final = stream.final_response               # headers, usage and reasoning intact
+```
+
+It must be a plain function, not `async def`. An exception it raises closes the stream and reaches the caller. Under `SyncVeniceClient` it runs on the client's loop thread and cannot call the client.
+
+## Getting `final_response.usage`
+
+Read the stream to its end with `collect_with_deltas()` or `collect()`. `text_deltas()` doesn't store the final response, so its usage can't be read afterwards. The SDK always requests usage from the server; you don't need `stream_options=StreamOptions(include_usage=True)`.
 
 ## `async with stream:` is mandatory
 
@@ -71,6 +86,22 @@ async with stream:
         if delta == "STOP":
             break
 ```
+
+## Per-request timeout
+
+With no timeout set anywhere, the response must start within 120 seconds of sending the request. After that, the stream may run as long as the server keeps sending, and fails after 120 seconds of silence. A timeout set on the client limits the whole stream.
+
+`create()` and `stream()` take `timeout=`, which overrides the client's timeout for that request. A number of seconds limits the whole stream. To limit the silence between chunks as well, pass an `aiohttp.ClientTimeout`:
+
+```python
+stream = await client.chat.completions.stream(
+    model=model,
+    messages=messages,
+    timeout=aiohttp.ClientTimeout(total=900, connect=5, sock_read=60),
+)
+```
+
+A `ClientTimeout` replaces the client's as a whole, so set `connect` too if you want a connect limit. Running out raises `APITimeoutError`.
 
 ## Underlying chunks (advanced)
 
@@ -96,8 +127,9 @@ The SDK accepts `client.chat.completions.create(model=..., messages=..., stream=
 
 It works. But:
 - You lose `text_deltas()` / `collect_with_deltas()` / `collect()` helpers.
-- `stream.final_response` doesn't exist on the bare iterator — you have to assemble it yourself.
-- The `async with stream:` cleanup is harder to wire (the iterator from `create(stream=True)` isn't itself a context manager).
+- `stream.final_response` doesn't exist on it — you have to assemble it yourself.
+
+It returns a `Stream`, which is an async context manager too, so `async with stream:` works the same way. Its declared return type is only `AsyncIterable`, so type-checked code should use `stream()`.
 
 Prefer `client.chat.completions.stream(...)` + `async with stream:` for new code.
 
@@ -111,7 +143,6 @@ async def stream_one(client, prompt: str) -> tuple[str, int]:
     stream = await client.chat.completions.stream(
         model=await client.models.resolve_chat(),
         messages=[UserMessage(content=prompt)],
-        stream_options=StreamOptions(include_usage=True),
     )
     async with stream:
         async for delta in stream.collect_with_deltas():
@@ -182,7 +213,6 @@ You can stream a structured-output call via `create(stream=True, response_format
 ## Common bugs
 
 - **Using `text_deltas()` and reading `final_response.usage`** → `None`. Use `collect_with_deltas()`.
-- **Forgetting `StreamOptions(include_usage=True)`** → `final_response.usage` is `None` even with `collect_with_deltas()`.
 - **Bare `async for chunk in stream:`** without `async with stream:` → connection leaks on early exit.
 - **OpenAI-style `create(stream=True) + async for chunk:`** → works but bypasses the v2 idioms; harder to surface usage.
 - **Trying to iterate the same stream twice** → raises `StreamConsumedError`.

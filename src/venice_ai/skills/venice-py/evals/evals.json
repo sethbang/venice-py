@@ -11,7 +11,7 @@
         "Code calls `await client.models.resolve_chat()` (or another `resolve_*` variant) — no hardcoded model string is passed to the `model=` kwarg.",
         "Code uses `await client.chat.completions.stream(...)` and wraps the result in `async with stream:` (not `client.chat.completions.create(stream=True)` and not bare `async for chunk in stream`).",
         "Code iterates via `stream.text_deltas()` or `stream.collect_with_deltas()`, not a raw `async for chunk in stream`.",
-        "Code passes `stream_options=StreamOptions(include_usage=True)` (or equivalent) so that `final_response.usage` is populated.",
+        "Code reads the stream to its end with `collect_with_deltas()` or `collect()`, so that `final_response.usage` is populated.",
         "After streaming completes, code reads usage from `stream.final_response.usage` and prints `[usage] prompt=X completion=Y total=Z` with the actual numbers.",
         "Code uses `max_completion_tokens=` if any token-budget kwarg is set; never `max_tokens=`.",
         "System message uses `SystemMessage(content=...)` (or similar typed helper), not a raw `{\"role\": \"system\", ...}` dict.",
