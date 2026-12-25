@@ -108,6 +108,7 @@ class TestEmbeddingsCreate:
                 "input": "This is a test sentence.",
             },
             cast_to=EmbeddingList,
+            timeout=None,
         )
 
     @pytest.mark.asyncio

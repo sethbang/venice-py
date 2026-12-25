@@ -48,7 +48,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -615,7 +615,20 @@ class ChatStream(Stream["ChatCompletionChunk"]):
                 if choice.delta and choice.delta.content:
                     yield choice.delta.content
 
-    async def collect(self) -> ChatCompletionResponse:
+    async def _notify(
+        self, on_chunk: Callable[[ChatCompletionChunk], None], chunk: ChatCompletionChunk
+    ) -> None:
+        """Pass *chunk* to the callback, closing the stream if it raises."""
+        try:
+            on_chunk(chunk)
+        except BaseException:
+            self._consumed = True
+            await self.close()
+            raise
+
+    async def collect(
+        self, *, on_chunk: Callable[[ChatCompletionChunk], None] | None = None
+    ) -> ChatCompletionResponse:
         """Consume the entire stream and return a ``ChatCompletionResponse``.
 
         Accumulates text, reasoning content, tool calls, ``thought_signature``
@@ -627,6 +640,8 @@ class ChatStream(Stream["ChatCompletionChunk"]):
             use the raw ``Stream`` iterator and accumulate per-choice yourself.
             A one-time warning is emitted if non-zero choices are observed.
 
+        :param on_chunk: Called with every raw chunk as it arrives, as in
+            :meth:`collect_with_deltas`.
         :raises ValueError: If the stream completes without a ``finish_reason``
             on choice 0 (typically indicates the stream was interrupted).
         """
@@ -648,6 +663,8 @@ class ChatStream(Stream["ChatCompletionChunk"]):
         warned_multi_choice = False
 
         async for chunk in self:
+            if on_chunk is not None:
+                await self._notify(on_chunk, chunk)
             model = chunk.model or model
             if chunk.id:
                 stream_id = chunk.id
@@ -737,7 +754,9 @@ class ChatStream(Stream["ChatCompletionChunk"]):
         self._final_response = response
         return response
 
-    async def collect_with_deltas(self) -> AsyncIterator[str]:
+    async def collect_with_deltas(
+        self, *, on_chunk: Callable[[ChatCompletionChunk], None] | None = None
+    ) -> AsyncIterator[str]:
         """Yield each text delta and assemble the final response in one pass.
 
         Solves the "two streams to display deltas live AND get the final
@@ -748,7 +767,8 @@ class ChatStream(Stream["ChatCompletionChunk"]):
         reasoning, finish_reason).
 
         Tool-call and reasoning deltas are accumulated into the final
-        response but not yielded — only text deltas are yielded.
+        response but not yielded — only text deltas are yielded. To handle
+        them live, pass ``on_chunk``.
 
         Example::
 
@@ -766,6 +786,13 @@ class ChatStream(Stream["ChatCompletionChunk"]):
             A one-time warning is emitted if multi-choice (``n > 1``) chunks
             are observed.
 
+        :param on_chunk: Called with every raw chunk, before the chunk's text
+            is yielded; for example, to show reasoning while it streams. Under
+            E2EE the chunks are already decrypted. It is a plain function, not
+            a coroutine function, and should return quickly. An exception it
+            raises closes the stream and reaches the caller. With
+            ``SyncVeniceClient`` it runs on the client's loop thread and
+            cannot call the client.
         :raises ValueError: If the stream completes without a
             ``finish_reason`` on choice 0 (typically indicates the stream
             was interrupted before the final chunk arrived).
@@ -788,6 +815,8 @@ class ChatStream(Stream["ChatCompletionChunk"]):
         warned_multi_choice = False
 
         async for chunk in self:
+            if on_chunk is not None:
+                await self._notify(on_chunk, chunk)
             model = chunk.model or model
             if chunk.id:
                 stream_id = chunk.id

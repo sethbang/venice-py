@@ -216,6 +216,15 @@ def _warn_on_ignored_key_prefix(config: VeniceAIConfig) -> None:
         )
 
 
+#: Added to the HTTP timeout to get the adaptive limiter's deadline when
+#: ``SchedulerConfig.request_timeout`` is left unset.
+_REQUEST_TIMEOUT_MARGIN_SECONDS = 30.0
+#: The adaptive Redis backend reclaims a reservation older than its
+#: ``max_request_timeout`` (300 s by default); a longer deadline would let a
+#: live request's reservation be reclaimed.
+_MAX_FORWARDED_REQUEST_TIMEOUT_SECONDS = 300.0
+
+
 def _adaptive_scheduler_kwargs(config: VeniceAIConfig) -> dict[str, Any]:
     """SchedulerConfig values for the upstream adaptive scheduler config.
 
@@ -223,11 +232,21 @@ def _adaptive_scheduler_kwargs(config: VeniceAIConfig) -> dict[str, Any]:
     upstream ``RateLimiterConfig``; deprecated fields have no upstream
     counterpart.
     """
-    return {
+    kwargs = {
         name: config.scheduler.__dict__[name]
         for name, info in SchedulerConfig.model_fields.items()
         if name != "mode" and not info.deprecated
     }
+    if "request_timeout" not in config.scheduler.model_fields_set:
+        # Left unset, the limiter's own deadline follows the client's HTTP timeout
+        # plus a margin, so a slow request ends with the SDK's APITimeoutError. It is
+        # capped at the backend's reservation lifetime, so with an HTTP timeout of
+        # 300 s or more the limiter can still cut the request off first.
+        kwargs["request_timeout"] = min(
+            config.http_client.timeout + _REQUEST_TIMEOUT_MARGIN_SECONDS,
+            _MAX_FORWARDED_REQUEST_TIMEOUT_SECONDS,
+        )
+    return kwargs
 
 
 class VeniceClientFactory:

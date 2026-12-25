@@ -26,8 +26,8 @@ Points to carry over:
   need no ``VENICE_API_KEY`` and never read a real one, and an explicit URL wins
   over ``VENICE_API_BASE_URL``.
 - ``create_testing_config()`` sets ``http_client.max_retries=1``, which
-  ``VeniceClient`` uses. It also sets ``http_client.timeout``, which only the
-  factory passes on, so give ``VeniceClient`` a ``timeout`` of its own.
+  ``VeniceClient`` uses. It also sets ``http_client.timeout``, which applies
+  unless you give ``VeniceClient`` a ``timeout`` of its own.
 - ``create_test_venice_client()`` is not for this: it takes no ``base_url``, so
   unless ``VENICE_API_BASE_URL`` is set it talks to the real API.
 - A stand-in shows what your code and the SDK do with a response. It cannot show

@@ -325,7 +325,12 @@ class VeniceClient:
                 so they keep running, and its default headers and cookies do not
                 reach hosts other than the API.
             timeout: The default request timeout in seconds, 120 unless given.
-                Bounds a whole request, a stream included. Overrides
+                Bounds a whole request, a stream included. With no timeout set
+                at all, a chat or responses stream may instead run for as long
+                as the server keeps sending: its response headers must arrive
+                within 120 seconds, connection and server-error retries
+                included, and after that only 120 seconds of silence end it.
+                Overrides
                 ``config.http_client.timeout``, which applies only when it was
                 set explicitly, by keyword or by ``VENICE_HTTP_CLIENT__TIMEOUT``.
                 ``VeniceClientFactory`` differs: it uses the config's value
@@ -1253,11 +1258,10 @@ class VeniceClient:
                 model_id = params["model"]
 
             # Extract numeric timeout for classification
-            timeout_value = timeout if timeout is not None else self._timeout
-            if isinstance(timeout_value, aiohttp.ClientTimeout):
-                numeric_timeout = timeout_value.total if timeout_value.total else 60.0
-            else:
-                numeric_timeout = float(timeout_value)
+            timeout_value = resolve_timeout(timeout, self._timeout)
+            # Without a total, the limiter may wait as long as the caller
+            # accepts silence, and at least 60 s.
+            numeric_timeout = timeout_value.total or max(60.0, timeout_value.sock_read or 0.0)
 
             # Create request dict for classification
             request_dict = {
@@ -1279,6 +1283,15 @@ class VeniceClient:
                     resource_type=ResourceType.LLM,
                     endpoint=path,
                 )
+                # Only a timeout the caller gave this call changes how long the
+                # limiter may wait, not one the SDK filled in: the client's own
+                # or the default for streams.
+                if (
+                    timeout is not None
+                    and timeout is not self._timeout
+                    and timeout is not _constants.DEFAULT_STREAM_TIMEOUT
+                ):
+                    metadata.timeout = numeric_timeout
 
             # Wrap HTTP call in callable for scheduler
             async def execute_http_request() -> aiohttp.ClientResponse:
@@ -1403,8 +1416,15 @@ class VeniceClient:
         request (which a scheduler could mistake for its own deadline), and a
         timeout the limiter itself raises is never relabelled as one from the
         HTTP request.
+
+        A stream sent with the SDK's default timeout has no total, so the time
+        until its response headers arrive is limited here. The retry middleware
+        runs inside ``session.request``, so the limit covers every attempt and
+        backoff; waiting in the rate limiter is outside it.
         """
-        async with wrap_aiohttp_errors():
+        is_default_stream = kwargs["timeout"] is _constants.DEFAULT_STREAM_TIMEOUT
+        header_limit = _constants.DEFAULT_TIMEOUT.total if is_default_stream else None
+        async with wrap_aiohttp_errors(), asyncio.timeout(header_limit):
             return await session.request(**kwargs)
 
     # -------------------------------------------------------------------
@@ -1675,13 +1695,21 @@ class VeniceClient:
             headers: Additional headers for the request.
             params: Query parameters for the request.
             cast_to: The Pydantic model to cast each event to.
-            timeout: The timeout for the request.
+            timeout: The timeout for the request. ``None`` uses the client's; if
+                none was set there either, the wait for the response headers
+                and later silence are limited, not the stream's length
+                (``_constants.DEFAULT_STREAM_TIMEOUT``).
             on_response: Called with the HTTP response once it arrives, before
                 the first event is read, so a stream can expose its headers.
 
         Yields:
             An asynchronous iterator of Pydantic models.
         """
+        # With no timeout set anywhere, a stream may run for as long as the
+        # server keeps sending.
+        if timeout is None and self._timeout is _constants.DEFAULT_TIMEOUT:
+            timeout = _constants.DEFAULT_STREAM_TIMEOUT
+
         # Use the consolidated helper to prepare and send the request
         response = await self._prepare_and_send_request(
             method,

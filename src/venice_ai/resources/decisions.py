@@ -77,6 +77,8 @@ Note:
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
+import aiohttp
+
 from .._resource import APIResource
 from ..exceptions import InvalidRequestError
 from ..types.api.decisions import DecisionResponse
@@ -109,6 +111,7 @@ class Decisions(APIResource["VeniceClient"]):
         questions: dict[str, Any],
         images: Sequence[str | DecisionImage | dict[str, Any]] | None = None,
         assets: Mapping[str, DecisionAsset | dict[str, Any]] | None = None,
+        timeout: float | aiohttp.ClientTimeout | None = None,
     ) -> DecisionResponse:
         """
         Evaluate ``state`` against a map of typed questions.
@@ -150,6 +153,9 @@ class Decisions(APIResource["VeniceClient"]):
             the request with :class:`InvalidRequestError`. Omitted from the
             request when ``None``.
         :type assets: Optional[Mapping[str, Union[DecisionAsset, Dict[str, Any]]]]
+        :param timeout: Timeout for this request, overriding the client's:
+            seconds, or an ``aiohttp.ClientTimeout``.
+        :type timeout: Optional[Union[float, aiohttp.ClientTimeout]]
 
         :return: The model's answers, one per question, plus token usage.
         :rtype: ~venice_ai.types.api.decisions.DecisionResponse
@@ -258,4 +264,6 @@ class Decisions(APIResource["VeniceClient"]):
 
         body = decision_request.model_dump(exclude_none=True)
 
-        return await self._client.post("decisions", json_data=body, cast_to=DecisionResponse)
+        return await self._client.post(
+            "decisions", json_data=body, cast_to=DecisionResponse, timeout=timeout
+        )

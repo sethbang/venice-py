@@ -20,7 +20,18 @@ DEFAULT_BASE_URL = "https://api.venice.ai/api/v1"
 #: Uses aiohttp.ClientTimeout with:
 #: - total: 120 seconds maximum total request time
 #: - connect: 5 seconds maximum connection establishment time
+#:
+#: Its total also limits how long a stream sent with DEFAULT_STREAM_TIMEOUT may
+#: take to return its response headers.
 DEFAULT_TIMEOUT = aiohttp.ClientTimeout(total=120.0, connect=5.0)
+
+#: Timeout of a chat or responses stream when no timeout was set anywhere:
+#: 5 seconds to connect and 120 seconds of silence, with no limit on how long
+#: the stream may run while the server keeps sending. aiohttp starts the silence
+#: limit once the request body is written, and again for each retried attempt,
+#: so ``VeniceClient._send`` recognises this object and also gives the response
+#: headers DEFAULT_TIMEOUT.total seconds to arrive, over all attempts.
+DEFAULT_STREAM_TIMEOUT = aiohttp.ClientTimeout(total=None, connect=5.0, sock_read=120.0)
 
 # Environment variable names
 #: Environment variable to enable rate limiter features

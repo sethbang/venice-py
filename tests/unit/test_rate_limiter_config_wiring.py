@@ -32,6 +32,7 @@ from venice_ai import VeniceClient  # noqa: E402
 from venice_ai.core.config import (  # noqa: E402
     BackendConfig,
     BackendType,
+    HttpClientConfig,
     RedisBackendConfig,
     SchedulerConfig,
     VeniceAIConfig,
@@ -382,3 +383,31 @@ def test_adaptive_scheduler_ignores_scheduler_mode() -> None:
     with _adaptive_capture(real_backend=False) as captured:
         VeniceClientFactory._create_rate_limiter(config, MagicMock(), account_id="acct")
     assert captured["scheduler_config"].mode == UpstreamSchedulerMode.INTELLIGENT
+
+
+@pytest.mark.parametrize(
+    ("http_timeout", "expected"), [(30.0, 60.0), (90.0, 120.0), (600.0, 300.0)]
+)
+def test_unset_request_timeout_outlasts_the_http_timeout(
+    http_timeout: float, expected: float
+) -> None:
+    """Left unset, the limiter's deadline follows the client's HTTP timeout plus a margin,
+    up to 300 s, so a shorter HTTP timeout fires first with the SDK's timeout error."""
+    config = _adaptive_config(http_client=HttpClientConfig(timeout=http_timeout))
+
+    with _adaptive_capture(real_backend=False) as captured:
+        VeniceClientFactory._create_rate_limiter(config, MagicMock(), account_id="acct")
+
+    assert captured["scheduler_config"].request_timeout == expected
+
+
+def test_an_explicit_request_timeout_is_kept() -> None:
+    config = _adaptive_config(
+        http_client=HttpClientConfig(timeout=90.0),
+        scheduler=SchedulerConfig(request_timeout=12.0),
+    )
+
+    with _adaptive_capture(real_backend=False) as captured:
+        VeniceClientFactory._create_rate_limiter(config, MagicMock(), account_id="acct")
+
+    assert captured["scheduler_config"].request_timeout == 12.0

@@ -257,7 +257,10 @@ class RequestClassifier:
         timeout = request.get("timeout", 60.0)
         if timeout is not None:
             try:
-                validate_timeout(float(timeout), min_val=0.1, max_val=300.0, param_name="timeout")
+                # No upper bound: how long a request may run is the caller's choice.
+                validate_timeout(
+                    float(timeout), min_val=0.1, max_val=float("inf"), param_name="timeout"
+                )
             except (TypeError, ValueError) as e:
                 raise ValueError(f"Invalid request timeout: {e}") from e
 

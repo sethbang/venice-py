@@ -1,9 +1,11 @@
 """Unit tests for ChatStream's text_deltas() and collect() methods."""
 
+import asyncio
 from unittest.mock import Mock
 
 import pytest
 
+from venice_ai.exceptions import StreamConsumedError
 from venice_ai.streaming import ChatStream
 
 
@@ -564,3 +566,76 @@ async def test_collect_keeps_tool_call_and_function_extras_without_doubling(via)
     dumped = call.model_dump(mode="json", exclude_none=True)
     assert dumped["thought_signature"] == "SIG"
     assert dumped["function"] == {"name": "f", "arguments": "{}", "strict": True}
+
+
+# ---------------------------------------------------------------------------
+# on_chunk
+# ---------------------------------------------------------------------------
+
+
+def _reasoning_then_text():
+    """Reasoning, text, then the usage-only chunk (no choices) that ends a stream."""
+    usage = {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3}
+    return [
+        _chunk(reasoning_content="hmm"),
+        _chunk(content="Hel"),
+        _chunk(content="lo", finish_reason="stop"),
+        _chunk(usage=usage).model_copy(update={"choices": []}),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_on_chunk_sees_each_chunk_before_its_text_is_yielded():
+    events = []
+    chunks = _reasoning_then_text()
+    stream = _stream(chunks)
+
+    async for text in stream.collect_with_deltas(on_chunk=lambda c: events.append(c)):
+        events.append(text)
+
+    assert events == [chunks[0], chunks[1], "Hel", chunks[2], "lo", chunks[3]]
+    assert stream.reasoning_summary == "hmm"
+    assert stream.final_response.choices[0].message.content == "Hello"
+
+
+@pytest.mark.asyncio
+async def test_collect_on_chunk_sees_every_chunk():
+    seen = []
+    chunks = _reasoning_then_text()
+
+    response = await _stream(chunks).collect(on_chunk=seen.append)
+
+    assert seen == chunks
+    assert response.choices[0].message.content == "Hello"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [LookupError, asyncio.CancelledError])
+@pytest.mark.parametrize("method", ["collect", "collect_with_deltas"])
+async def test_on_chunk_error_reaches_the_caller_and_closes_the_iterator(method, error):
+    closed = []
+
+    async def source():
+        try:
+            for c in _reasoning_then_text():
+                yield c
+        finally:
+            closed.append(True)
+
+    def fail(chunk):
+        raise error("from callback")
+
+    # Held, so that garbage collection cannot be what closes it.
+    iterator = source()
+    stream = ChatStream(iterator, client=Mock())
+    with pytest.raises(error, match="from callback"):
+        if method == "collect":
+            await stream.collect(on_chunk=fail)
+        else:
+            async for _ in stream.collect_with_deltas(on_chunk=fail):
+                pass
+
+    assert closed == [True]
+    assert stream.final_response is None
+    with pytest.raises(StreamConsumedError):
+        stream.__aiter__()

@@ -19,11 +19,13 @@ attestation-trust :class:`UserWarning`.
 from __future__ import annotations
 
 import dataclasses
+import inspect
 from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import aiohttp
 import pytest
 from pydantic import ValidationError
 
@@ -38,7 +40,7 @@ from venice_ai.resources.chat.completions import (  # noqa: E402
     ChatCompletions,
     _E2EEChunkIterator,
 )
-from venice_ai.streaming import ChatStream  # noqa: E402
+from venice_ai.streaming import ChatStream, Stream  # noqa: E402
 from venice_ai.tee import _crypto  # noqa: E402
 from venice_ai.tee._session import TeeSession  # noqa: E402
 from venice_ai.tee.types import TeeOptions, TeeTrust  # noqa: E402
@@ -1496,3 +1498,189 @@ async def test_e2ee_create_surfaces_typed_verifier_error() -> None:
         )
     assert excinfo.value is raised
     client._stream_request.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_e2ee_on_chunk_sees_decrypted_chunks() -> None:
+    session, _ = _build_session()
+    comp = _make_completions(session, {})
+    seen: list[ChatCompletionChunk] = []
+
+    with pytest.warns(UserWarning):
+        stream = await comp.stream(model=_E2EE_MODEL, messages=_messages(), e2ee=True)
+    text = [t async for t in stream.collect_with_deltas(on_chunk=seen.append)]
+
+    assert text == ["Hello", " world"]
+    assert [c.choices[0].delta.content for c in seen if c.choices[0].delta.content] == text
+    assert stream.final_response is not None
+    assert stream.final_response.e2ee is session.trust
+    assert stream.final_response.headers is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stream", [True, False])
+async def test_e2ee_timeout_reaches_the_chat_request_and_not_the_body(stream: bool) -> None:
+    session, _ = _build_session()
+    captured: dict[str, Any] = {}
+    comp = _make_completions(session, captured)
+
+    with pytest.warns(UserWarning):
+        result = await comp.create(
+            model=_E2EE_MODEL, messages=_messages(), e2ee=True, stream=stream, timeout=7.0
+        )
+    if stream:
+        await result.collect()  # type: ignore[union-attr]
+
+    request = comp._client._stream_request.call_args  # type: ignore[attr-defined]
+    assert request.kwargs["timeout"] == 7.0
+    assert "timeout" not in captured["body"]
+    assert "timeout" not in comp._client.tee.open_session.call_args.kwargs  # type: ignore[attr-defined]
+
+
+class _TaggedStream(ChatStream):
+    """A caller's ``ChatStream`` subclass."""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["create", "stream"])
+async def test_e2ee_honours_a_chat_stream_subclass(method: str) -> None:
+    session, _ = _build_session(_trust())
+    comp = _make_completions(session, {})
+    kwargs: dict[str, Any] = {"stream": True} if method == "create" else {}
+
+    with pytest.warns(UserWarning, match="attestation"):
+        stream = await getattr(comp, method)(
+            model=_E2EE_MODEL,
+            messages=_messages(),
+            e2ee=True,
+            stream_cls=_TaggedStream,
+            **kwargs,
+        )
+
+    assert type(stream) is _TaggedStream
+    assert stream.e2ee is session.trust
+    response = await stream.collect()
+    assert response.choices[0].message.content == "Hello world"
+    assert response.headers is not None
+
+
+class _PlainConstructorStream(ChatStream):
+    """A subclass that takes only what a non-E2EE stream is built with."""
+
+    def __init__(self, iterator: Any, *, client: Any) -> None:
+        super().__init__(iterator, client=client)
+
+
+@pytest.mark.asyncio
+async def test_e2ee_stream_class_need_not_accept_the_trust() -> None:
+    session, _ = _build_session(_trust())
+    comp = _make_completions(session, {})
+
+    with pytest.warns(UserWarning, match="attestation"):
+        stream = await comp.stream(
+            model=_E2EE_MODEL, messages=_messages(), e2ee=True, stream_cls=_PlainConstructorStream
+        )
+
+    assert type(stream) is _PlainConstructorStream
+    assert stream.e2ee is session.trust
+    response = await stream.collect()
+    assert response.choices[0].message.content == "Hello world"
+    assert response.e2ee is session.trust
+    assert response.headers is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["create", "stream"])
+async def test_e2ee_warns_that_another_stream_class_is_ignored(method: str) -> None:
+    session, _ = _build_session()
+    comp = _make_completions(session, {})
+    kwargs: dict[str, Any] = {"stream": True} if method == "create" else {}
+
+    # The inner block passes on the attestation notice, which the outer one expects.
+    with (
+        pytest.warns(UserWarning, match="attestation"),
+        pytest.warns(UserWarning, match="stream_cls=Stream is ignored") as caught,
+    ):
+        stream = await getattr(comp, method)(
+            model=_E2EE_MODEL, messages=_messages(), e2ee=True, stream_cls=Stream, **kwargs
+        )
+
+    assert type(stream) is ChatStream
+    [ignored] = [w for w in caught if "is ignored" in str(w.message)]
+    assert ignored.filename == __file__
+
+
+@pytest.mark.asyncio
+async def test_e2ee_stream_class_that_fails_to_build_closes_the_session() -> None:
+    class Broken(ChatStream):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            raise LookupError("no stream for you")
+
+    session, _ = _build_session()
+    comp = _make_completions(session, {})
+
+    with (
+        pytest.warns(UserWarning, match="attestation"),
+        pytest.raises(LookupError, match="no stream for you"),
+    ):
+        await comp.stream(model=_E2EE_MODEL, messages=_messages(), e2ee=True, stream_cls=Broken)
+
+    assert session._session_private_key is None
+
+
+@pytest.mark.asyncio
+async def test_e2ee_without_stream_keeps_the_client_timeout() -> None:
+    """The forced wire stream is a plain request to the caller, so its limit is too."""
+    session, _ = _build_session()
+    comp = _make_completions(session, {})
+    timeout = aiohttp.ClientTimeout(
+        total=7, connect=6, sock_read=5, sock_connect=4, ceil_threshold=3
+    )
+    comp._client._timeout = timeout
+
+    with pytest.warns(UserWarning):
+        await comp.create(model=_E2EE_MODEL, messages=_messages(), e2ee=True)
+
+    request = comp._client._stream_request.call_args  # type: ignore[attr-defined]
+    sent = request.kwargs["timeout"]
+    # aiohttp warns about, and misreads, anything that is not a ClientTimeout.
+    assert isinstance(sent, aiohttp.ClientTimeout)
+    fields = inspect.signature(aiohttp.ClientTimeout).parameters
+    assert {f: getattr(sent, f) for f in fields} == {f: getattr(timeout, f) for f in fields}
+
+
+@pytest.mark.asyncio
+async def test_e2ee_stream_leaves_the_timeout_to_the_stream_default() -> None:
+    session, _ = _build_session()
+    comp = _make_completions(session, {})
+
+    with pytest.warns(UserWarning):
+        await comp.create(model=_E2EE_MODEL, messages=_messages(), e2ee=True, stream=True)
+
+    request = comp._client._stream_request.call_args  # type: ignore[attr-defined]
+    assert request.kwargs["timeout"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stream", [True, False])
+async def test_e2ee_drops_client_options(stream: bool) -> None:
+    session, _ = _build_session()
+    captured: dict[str, Any] = {}
+    comp = _make_completions(session, captured)
+
+    with (
+        pytest.warns(UserWarning, match="attestation"),
+        pytest.warns(UserWarning, match="extra_headers= is not a chat completion parameter"),
+    ):
+        result = await comp.create(
+            model=_E2EE_MODEL,
+            messages=_messages(),
+            e2ee=True,
+            stream=stream,
+            extra_headers={"a": "b"},
+        )
+    if stream:
+        await result.collect()  # type: ignore[union-attr]
+
+    assert captured["body"]["model"] == _E2EE_MODEL
+    assert "extra_headers" not in captured["body"]

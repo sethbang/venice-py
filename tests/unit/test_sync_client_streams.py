@@ -441,8 +441,23 @@ def test_every_method_returning_an_async_iterable_is_listed_above() -> None:
                     isinstance(method, ast.AsyncFunctionDef | ast.FunctionDef)
                     and not method.name.startswith("_")
                     and method.returns is not None
-                    and re.search(r"\bAsync(Iterator|Iterable)\b", ast.unparse(method.returns))
+                    and re.search(
+                        r"\b(Async(Iterator|Iterable)|Stream)\b", ast.unparse(method.returns)
+                    )
                 ):
                     found.add(f"{cls.name}.{method.name}")
 
     assert found == _ASYNC_ITERABLE_METHODS
+
+
+def test_on_chunk_runs_on_the_loop_thread(client: SyncVeniceClient) -> None:
+    calls: list[tuple[Any, threading.Thread]] = []
+    stream = _open_chat_stream(client, _Source())
+
+    text = list(
+        stream.collect_with_deltas(on_chunk=lambda c: calls.append((c, threading.current_thread())))
+    )
+
+    assert text == ["Hel", "lo"]
+    assert "thinking " in [c.choices[0].delta.reasoning_content for c, _ in calls if c.choices]
+    assert {thread for _, thread in calls} == {client._thread}
