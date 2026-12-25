@@ -15,14 +15,14 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-#: How long a limiter that stops waits for the bookkeeping of cancelled requests.
+#: How long a limiter that stops waits for the bookkeeping of requests that have ended.
 _BOOKKEEPING_TIMEOUT_SECONDS = 5.0
 
 
-class CancelledSends:
-    """The limiter's tasks that are finishing requests whose caller was cancelled.
+class FinishingSends:
+    """The limiter's tasks that are finishing requests whose send has ended.
 
-    Such a task still releases what the limiter reserved for its request.
+    Such a task still settles or releases what the limiter reserved for its request.
     Stopping the limiter at that moment would abandon the release, and in a
     shared backend the reservation would then count against every client.
     """
@@ -48,7 +48,7 @@ class CancelledSends:
             if remaining <= 0:
                 logger.warning(
                     "Stopping the rate limiter while it still releases the capacity of "
-                    f"{len(pending)} cancelled request(s)."
+                    f"{len(pending)} finished request(s)."
                 )
                 return
             await asyncio.wait(pending, timeout=remaining)
@@ -62,14 +62,14 @@ def limited_send(
 
     That is a :class:`LimitedSend` if the limiter says that it runs each send in
     a task of its own (``runs_each_send_in_own_task``), which then has the tasks
-    of cancelled requests in its ``cancelled_sends``. Any other limiter gets
+    of requests that have ended in its ``finishing_sends``. Any other limiter gets
     *send* itself: it may run every send in one long-lived task, which would not
     survive being cancelled.
     """
     if getattr(limiter, "runs_each_send_in_own_task", False) is not True:
         yield send
         return
-    limited = LimitedSend(send, limiter.cancelled_sends)
+    limited = LimitedSend(send, limiter.finishing_sends)
     with limited.stopped_on_cancel():
         yield limited.run
 
@@ -86,9 +86,9 @@ class LimitedSend:
     has arrived is closed.
     """
 
-    def __init__(self, send: Callable[[], Awaitable[Any]], cancelled_sends: CancelledSends) -> None:
+    def __init__(self, send: Callable[[], Awaitable[Any]], finishing_sends: FinishingSends) -> None:
         self._send = send
-        self._cancelled_sends = cancelled_sends
+        self._finishing_sends = finishing_sends
         self._caller = asyncio.current_task()
         self._cancellations = self._count_cancellations()
         self._executor: asyncio.Task[Any] | None = None
@@ -118,13 +118,14 @@ class LimitedSend:
         # cancellations rises at once, above any it had ignored before this call.
         cancelled = self._count_cancellations() > self._cancellations
         if self._stopped or (cancelled and task is not self._caller):
-            self._note_cancelled()
+            self._note_finishing()
             raise asyncio.CancelledError
         self._sending = task
         try:
             self._response = await self._send()
         finally:
             self._sending = None
+            self._note_finishing()
         return self._response
 
     @contextmanager
@@ -141,13 +142,13 @@ class LimitedSend:
 
     def _stop(self) -> None:
         self._stopped = True
-        self._note_cancelled()
+        self._note_finishing()
         if self._sending is not None:
             # Only while the send runs: later, this task does the limiter's bookkeeping.
             self._sending.cancel()
         elif self._response is not None:
             self._response.close()
 
-    def _note_cancelled(self) -> None:
+    def _note_finishing(self) -> None:
         if self._executor is not None and self._executor is not self._caller:
-            self._cancelled_sends.add(self._executor)
+            self._finishing_sends.add(self._executor)

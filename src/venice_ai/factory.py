@@ -46,7 +46,8 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
-from ._limited_send import CancelledSends
+from ._limited_send import FinishingSends
+from ._scheduled_calls import ScheduledCalls, stop_dispatching
 from .core.config import BackendType, RedisBackendConfig, SchedulerConfig, VeniceAIConfig
 from .core.config._deprecation import warn_user
 from .rate_limiting import NoOpRateLimiter, RateLimiterProtocol, SimpleRateLimiter
@@ -90,7 +91,8 @@ class AdaptiveSchedulerAdapter:
             scheduler: The AdaptiveScheduler instance to wrap
         """
         self._scheduler = scheduler
-        self.cancelled_sends = CancelledSends()
+        self.finishing_sends = FinishingSends()
+        self._calls = ScheduledCalls(self.finishing_sends)
 
     async def submit_request(
         self,
@@ -115,7 +117,7 @@ class AdaptiveSchedulerAdapter:
         """
         # AdaptiveScheduler.submit_request doesn't take error_factory
         # It handles errors internally through its mode strategies
-        return await self._scheduler.submit_request(metadata, request_func)
+        return await self._calls.submit(self._scheduler.submit_request, metadata, request_func)
 
     def is_running(self) -> bool:
         """Check if the scheduler is running."""
@@ -127,14 +129,20 @@ class AdaptiveSchedulerAdapter:
         await self._scheduler.start()
 
     async def stop(self) -> None:
-        """Stop the scheduler, once it has released the capacity of cancelled requests.
+        """Stop the scheduler, once it has released the capacity of finished requests.
 
-        Requests that are still queued may be sent while it does.
+        Requests that were not sent yet never are, and their calls raise
+        ``RuntimeError`` at once. So do calls still in flight when it has stopped.
         """
+        self._calls.begin_stop()
         try:
-            await self.cancelled_sends.wait()
+            try:
+                await stop_dispatching(self._scheduler)
+                await self.finishing_sends.wait()
+            finally:
+                await self._scheduler.stop()
         finally:
-            await self._scheduler.stop()
+            self._calls.end_stop()
 
     async def cleanup_backend(self) -> None:
         """Release the connections of the scheduler's state backend, if it has one."""

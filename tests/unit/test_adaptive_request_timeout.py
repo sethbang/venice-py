@@ -20,7 +20,7 @@ import pytest
 from aiohttp import web
 
 from venice_ai import VeniceClient, _constants
-from venice_ai._limited_send import CancelledSends
+from venice_ai._limited_send import FinishingSends
 from venice_ai._request_classifier import RequestClassifier
 from venice_ai.core.config import SchedulerConfig, VeniceAIConfig
 from venice_ai.core.rate_limit_discovery import RateLimitDiscovery
@@ -669,13 +669,13 @@ async def test_close_does_not_wait_for_calls_that_were_not_cancelled(
 ) -> None:
     """Neither for one in flight nor for a cancelled one that finished long ago."""
     waits: list[Any] = []
-    wait = CancelledSends.wait
+    wait = FinishingSends.wait
 
-    async def recording_wait(self: CancelledSends) -> None:
+    async def recording_wait(self: FinishingSends) -> None:
         waits.append(set(self._tasks))
         await wait(self)
 
-    monkeypatch.setattr(CancelledSends, "wait", recording_wait)
+    monkeypatch.setattr(FinishingSends, "wait", recording_wait)
     backend = _RemoteBackend()
     async with _calls_in_flight(backend, "ab") as (client, calls):
         await _cancel(calls["a"])
@@ -702,7 +702,7 @@ async def test_close_gives_up_on_a_release_that_does_not_end(
             await client.close()
         never.set()
         await asyncio.sleep(0.01)
-    assert "1 cancelled request" in caplog.text
+    assert "1 finished request" in caplog.text
 
 
 @pytest.mark.parametrize("again", ["concurrently", "after_cancelling"])
@@ -806,3 +806,149 @@ async def test_nothing_of_the_limiter_outlives_a_close_during_its_start() -> Non
         assert not client.rate_limiter.is_running()  # type: ignore[union-attr]
         assert client.rate_limiter._scheduler._scheduler_task is None  # type: ignore[union-attr]
     assert asyncio.all_tasks() == before
+
+
+class _HeaderBackend(_RemoteBackend):
+    """Also sends the headers of an answer, which end its reservation, in a round trip."""
+
+    async def update_rate_limits(self, *args: Any, **kwargs: Any) -> int:
+        await self.round_trip()
+        self.updates += 1
+        return await super().update_rate_limits(*args, **kwargs)
+
+    updates = 0
+
+
+@pytest.mark.usefixtures("no_noise")
+@pytest.mark.parametrize("stream", [False, True])
+async def test_closing_right_after_an_answer_ends_its_reservation(stream: bool) -> None:
+    backend = _HeaderBackend()
+    async with _adaptive_client(VeniceAIConfig(), backend=backend) as (client, _):
+        await _call(client, "first:ok", raw_response=stream)
+        assert backend.updates == 0
+        await client.close()
+        assert backend.updates == 1
+
+
+@pytest.mark.usefixtures("no_noise")
+@pytest.mark.parametrize("dispatched", [False, True])
+async def test_closing_ends_the_calls_that_were_not_sent(dispatched: bool) -> None:
+    """Whether they still wait in the queue or for a free execution slot."""
+    server = _Server()
+    backend = _RemoteBackend()
+    async with _adaptive_client(_one_at_a_time(), server, backend) as (client, _):
+        await _call(client, "warm-up:ok")
+        backend.held.clear()
+        first = _call(client, "first:hold")
+        await server.until(lambda: "first" in server.received)
+        if dispatched:
+            _strategy(client).max_concurrent_requests = 5
+        queued = [_call(client, f"{n}:ok") for n in range(3)]
+        await asyncio.sleep(0.05)
+        async with asyncio.timeout(3):
+            await client.close()
+            results = await asyncio.gather(*queued, first, return_exceptions=True)
+        assert [type(r) for r in results] == [RuntimeError] * 4
+        assert all("was not sent" in str(r) for r in results[:3])
+        assert "may still bill" in str(results[3])
+        assert server.received == ["warm-up", "first"]
+        assert backend.held == set()
+
+
+@pytest.mark.usefixtures("no_noise")
+async def test_nothing_is_sent_while_the_limiter_waits_to_stop() -> None:
+    server = _Server()
+    backend = _RemoteBackend()
+    async with _adaptive_client(_one_at_a_time(), server, backend) as (client, _):
+        await _call(client, "warm-up:ok")
+        first = _call(client, "first:hold")
+        await server.until(lambda: "first" in server.received)
+        queued = [_call(client, f"{n}:ok") for n in range(3)]
+        await asyncio.sleep(0.02)
+        backend.round_trip = lambda: asyncio.sleep(0.3)
+        await _cancel(first)  # Frees the slot, once its reservation is released
+        async with asyncio.timeout(3):
+            closing = asyncio.create_task(client.close())
+            await asyncio.sleep(0.02)
+            assert not closing.done()
+            # The calls end at once, and a new one is turned away.
+            assert all(call.done() for call in queued)
+            with pytest.raises(RuntimeError, match="was not sent"):
+                await _call(client, "late:ok")
+            await closing
+        assert await asyncio.gather(*queued, return_exceptions=True) == [
+            call.exception() for call in queued
+        ]
+        assert server.received == ["warm-up", "first"]
+
+
+@pytest.mark.usefixtures("no_noise")
+async def test_closing_ends_a_call_that_is_being_submitted() -> None:
+    server = _Server()
+    async with _adaptive_client(_one_at_a_time(), server) as (client, _):
+        await _call(client, "warm-up:ok")
+        strategy = _strategy(client)
+        get_queue_key = strategy._get_queue_key
+        submitting, proceed = asyncio.Event(), asyncio.Event()
+
+        async def slow_queue_key(metadata: Any) -> str:
+            submitting.set()
+            await proceed.wait()
+            return await get_queue_key(metadata)
+
+        strategy._get_queue_key = slow_queue_key
+        call = _call(client, "first:ok")
+        async with asyncio.timeout(3):
+            await submitting.wait()
+            await client.close()
+            proceed.set()
+            with pytest.raises(RuntimeError, match="was not sent"):
+                await call
+        assert server.received == ["warm-up"]
+
+
+@pytest.mark.usefixtures("no_noise")
+async def test_a_client_used_again_after_closing_does_not_send_the_old_calls() -> None:
+    server = _Server()
+    async with _adaptive_client(_one_at_a_time(), server) as (client, _):
+        first = _call(client, "first:hold")
+        await server.until(lambda: "first" in server.received)
+        queued = [_call(client, f"{n}:ok") for n in range(3)]
+        await asyncio.sleep(0.02)
+        async with asyncio.timeout(3):
+            limiter: Any = client.rate_limiter
+            await limiter.stop()
+            await asyncio.gather(first, *queued, return_exceptions=True)
+            assert (await _call(client, "again:ok"))["id"] == "again"
+        await asyncio.sleep(0.05)
+        assert server.received == ["first", "again"]
+
+
+@pytest.mark.usefixtures("no_noise")
+async def test_closing_does_not_reserve_capacity_for_a_long_queue() -> None:
+    server = _Server()
+    backend = _RemoteBackend()
+    async with _adaptive_client(_one_at_a_time(), server, backend) as (client, _):
+        await _call(client, "warm-up:ok")
+        first = _call(client, "first:hold")
+        await server.until(lambda: "first" in server.received)
+        queued = [_call(client, f"{n}:ok") for n in range(100)]
+        await asyncio.sleep(0.05)
+        # Slow enough that the scheduler could go through much of the queue meanwhile.
+        backend.round_trip = lambda: asyncio.sleep(0.2)
+        _strategy(client).max_concurrent_requests = 100
+        await _cancel(first)
+        reserved: list[Any] = []
+        reserve = backend.check_and_reserve_capacity
+
+        async def counted_reserve(*args: Any, **kwargs: Any) -> tuple[bool, Any]:
+            reserved.append(args)
+            return await reserve(*args, **kwargs)
+
+        backend.check_and_reserve_capacity = counted_reserve  # type: ignore[method-assign]
+        async with asyncio.timeout(3):
+            await client.close()
+            results = await asyncio.gather(*queued, return_exceptions=True)
+        assert {type(result) for result in results} == {RuntimeError}
+        # At most the batch that the scheduler was dispatching.
+        assert len(reserved) <= 3
