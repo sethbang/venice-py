@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.20.0] - 2026-12-25
+
+Chat streams can report every raw chunk while they are collected, and most slow methods accept a timeout for one request. By default, a stream is now limited by silence instead of total length. The optional adaptive rate limiter handles cancelled calls, timeouts and closing the client correctly. Nothing is removed, but a `timeout=` that you already pass to a chat call now takes effect: see **Upgrading**.
+
 ### Added
 
 - **`on_chunk=` on `ChatStream.collect_with_deltas()` and `collect()`.** The callback gets every raw chunk before its text is yielded, already decrypted under E2EE, so reasoning and tool calls can be shown while they stream. Wrapping the stream's iterator in a new `ChatStream` for this is no longer needed, and that lost the response headers. An exception from the callback closes the stream and reaches the caller.
@@ -46,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **If you override the private `_stream_request`,** accept `timeout` and `on_response`: chat and responses streams now pass both. The public `timeout=` and `on_chunk=` may make the override unnecessary.
 - **If you override or mock `client.post()`,** accept `timeout` there too. Most of the methods that take `timeout=` now pass it, as `None` when unset.
 - **If a `ChatStream` subclass overrides `collect()` or `collect_with_deltas()`,** add the keyword-only parameter `on_chunk=None`. Otherwise type checkers report an incompatible override, and passing `on_chunk=` fails.
+- **Await your calls before you close a client on the adaptive rate limiter.** Calls that are still queued or in flight now raise `RuntimeError` instead of waiting forever.
 
 ## [2.19.0] - 2026-12-21
 
@@ -1622,7 +1627,8 @@ _Initial public release. No retroactive release notes documented._
 
 **Note**: This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format. For detailed technical information about any changes, please refer to the git commit history or the linked source files.
 
-[Unreleased]: https://github.com/sethbang/venice-py/compare/v2.19.0...HEAD
+[Unreleased]: https://github.com/sethbang/venice-py/compare/v2.20.0...HEAD
+[2.20.0]: https://github.com/sethbang/venice-py/compare/v2.19.0...v2.20.0
 [2.19.0]: https://github.com/sethbang/venice-py/compare/v2.18.0...v2.19.0
 [2.18.0]: https://github.com/sethbang/venice-py/compare/v2.17.0...v2.18.0
 [2.17.0]: https://github.com/sethbang/venice-py/compare/v2.16.0...v2.17.0
