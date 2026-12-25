@@ -419,6 +419,7 @@ class Models(APIResource["VeniceClient"]):
                 supports_reasoning_effort=caps.supportsReasoningEffort,
                 supports_tee_attestation=caps.supportsTeeAttestation,
                 supports_e2ee=caps.supportsE2EE,
+                e2ee_protocols=caps.e2eeProtocols,
                 supports_x_search=caps.supportsXSearch,
                 optimized_for_code=caps.optimizedForCode,
                 quantization=caps.quantization,
@@ -557,6 +558,7 @@ class Models(APIResource["VeniceClient"]):
             several images in one request (``capabilities.supportsMultipleImages``).
         :param require_e2ee: Chat only. Only consider end-to-end encrypted models
             (``capabilities.supportsE2EE``), for use with ``create(..., e2ee=True)``.
+            Skips a model whose ``e2eeProtocols`` lacks ``v1``, the protocol the SDK uses.
             The catalog's function-calling and vision flags on these models describe
             TEE-only use; with ``e2ee=True``, ``create()`` refuses tools and
             non-text content, so do not combine this with ``require_function_calling``

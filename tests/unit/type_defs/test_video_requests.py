@@ -264,11 +264,8 @@ class TestVideoRetrieveRequest:
         )
         assert request.delete_media_on_completion is True
 
-    def test_requires_model(self):
-        with pytest.raises(ValidationError):
-            VideoRetrieveRequest(
-                queue_id="abc-123",
-            )  # type: ignore
+    def test_model_is_optional(self):
+        assert VideoRetrieveRequest(queue_id="abc-123").model is None
 
     def test_requires_queue_id(self):
         with pytest.raises(ValidationError):
@@ -288,12 +285,11 @@ class TestVideoCompleteRequest:
         assert request.model == "wan-2.6-text-to-video"
         assert request.queue_id == "550e8400-e29b-41d4-a716-446655440000"
 
-    def test_requires_both_fields(self):
+    def test_requires_only_queue_id(self):
         with pytest.raises(ValidationError):
             VideoCompleteRequest(model="wan-2.6-text-to-video")  # type: ignore
 
-        with pytest.raises(ValidationError):
-            VideoCompleteRequest(queue_id="abc-123")  # type: ignore
+        assert VideoCompleteRequest(queue_id="abc-123").model is None
 
 
 class TestVideoRequestSerialization:

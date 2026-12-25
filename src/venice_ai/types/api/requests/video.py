@@ -812,7 +812,9 @@ class VideoRetrieveRequest(BaseModel):
     until the video is ready (returns binary) or an error occurs.
     """
 
-    model: str = Field(..., description="Model ID used for generation")
+    model: str | None = Field(
+        default=None, description="Optional: the API identifies the job by its queue ID alone"
+    )
     queue_id: str = Field(..., description="Queue ID from queue response")
     delete_media_on_completion: bool = Field(
         default=False, description="Auto-delete media after successful retrieval"
@@ -830,7 +832,9 @@ class VideoCompleteRequest(BaseModel):
     was set to True in the retrieve request.
     """
 
-    model: str = Field(..., description="Model ID used for generation")
+    model: str | None = Field(
+        default=None, description="Optional: the API identifies the job by its queue ID alone"
+    )
     queue_id: str = Field(..., description="Queue ID to complete")
 
 

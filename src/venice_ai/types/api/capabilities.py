@@ -83,6 +83,13 @@ class ChatCapabilities(BaseModel):
             "unless the model supports reasoning effort)."
         ),
     )
+    e2ee_protocols: list[str] | None = Field(
+        default=None,
+        description=(
+            "TEE/E2EE protocols the model supports, in the API's order of preference "
+            "(``None`` if unspecified). ``create(e2ee=True)`` uses ``'v1'``."
+        ),
+    )
     # Plain str for the same reason: this value is forwarded straight from
     # ModelSpec.privacy, so a closed Literal here would crash
     # get_capabilities() on any mode the wire model accepts. Narrow against

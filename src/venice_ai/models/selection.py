@@ -689,6 +689,15 @@ def _is_e2ee_model(model_data: dict[str, Any]) -> bool:
     return str(model_data.get("id", "")).startswith("e2ee-")
 
 
+def _offers_sdk_e2ee_protocol(model_data: dict[str, Any]) -> bool:
+    """Whether ``create(e2ee=True)`` can encrypt for an E2EE model.
+
+    True unless the catalog lists the model's protocols and ``v1`` is not one.
+    """
+    protocols = model_data.get("model_spec", {}).get("capabilities", {}).get("e2eeProtocols")
+    return protocols is None or "v1" in protocols
+
+
 def _video_constraints(model_data: dict[str, Any]) -> dict[str, Any]:
     """The cached ``model_spec.constraints`` dict of a video model (``{}`` if absent)."""
     constraints = model_data.get("model_spec", {}).get("constraints")
@@ -1106,6 +1115,7 @@ class DynamicModelSelector:
                                         capabilities, "supportsMultipleImages", False
                                     ),
                                     "supportsE2EE": getattr(capabilities, "supportsE2EE", False),
+                                    "e2eeProtocols": getattr(capabilities, "e2eeProtocols", None),
                                     "maxImages": getattr(capabilities, "maxImages", None),
                                 }
 
@@ -1565,7 +1575,7 @@ class DynamicModelSelector:
             require_multiple_images: If True, only select models that accept
                 several images in one request (``supportsMultipleImages``)
             require_e2ee: If True, only select end-to-end encrypted models
-                (``supportsE2EE``)
+                (``supportsE2EE``) that offer the ``v1`` protocol the SDK uses
             exclude_reasoning: If True, only select models that never reason
                 (``supportsReasoning`` is false). Use it when the caller needs
                 visible ``content`` under a small token budget. Cannot be
@@ -1701,7 +1711,9 @@ class DynamicModelSelector:
                     continue
 
                 # Check end-to-end encryption
-                if require_e2ee and not _is_e2ee_model(model_data):
+                if require_e2ee and not (
+                    _is_e2ee_model(model_data) and _offers_sdk_e2ee_protocol(model_data)
+                ):
                     continue
                 if exclude_e2ee and _is_e2ee_model(model_data):
                     continue

@@ -362,7 +362,7 @@ If neither preferred model is available (deprecation, region restrictions, etc.)
 | `require_transparent_background` (image, inpaint) | Constraints set `supportsTransparentBackground` | `image.create(transparent_background=True, format="png")` |
 | `input_mode` (video only) | What an image-to-video model takes as input | `input_mode="reference"` for R2V |
 | `require_multiple_images` (chat) | Model accepts several images in one request | Comparing screenshots |
-| `require_e2ee` (chat) | Model is end-to-end encrypted (`supportsE2EE`); don't combine with `require_function_calling`/`require_vision` for an E2EE call | `chat.completions.create(e2ee=...)` |
+| `require_e2ee` (chat) | Model is end-to-end encrypted (`supportsE2EE`) and offers the `v1` protocol the SDK uses; don't combine with `require_function_calling`/`require_vision` for an E2EE call | `chat.completions.create(e2ee=...)` |
 | `exclude_non_music` (music only) | Skip TTS, sound-effect and voice-changer models typed as music | `music.generate(...)` |
 | `require_force_instrumental` (music only) | Model supports `force_instrumental` | Instrumental tracks |
 | `require_audio` (video only) | Video model includes audio track | Cinematic outputs |

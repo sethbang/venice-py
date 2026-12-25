@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`timeout=` on `chat.completions.create()`, `chat.completions.stream()` and `responses.create()`** overrides the client's timeout for one request. It takes seconds, which limit the whole request including a stream's full duration, or an `aiohttp.ClientTimeout`, whose `sock_read` limits the silence between chunks. `parse()`, `run_with_tools()` and `batch()` entries accept it too; `run_with_tools()` applies it to each round trip. Under E2EE it covers the chat request, not the attestation request before it.
 - **`timeout=` on more slow methods:** `audio.transcribe()`, `audio.create_voice()`, `image.submit()`, `image.multi_edit()`, `image.background_remove()`, `image.simple_generate()`, `embeddings.create()`, `decisions.create()`, `augment.scrape()`, `augment.search()`, `augment.parse_text()`, `video.submit()`, `video.run()`, `video.upgrade_draft()`, `video.transcribe()`, `music.submit()` and `music.run()`. On `submit()`, `run()` and `upgrade_draft()` for video and music it limits only the queue request. A job may still have been queued and billed when it fires, with no `queue_id` to retrieve it.
 - **`client.responses` streams expose `stream.headers`**, from the first event on, as chat streams do.
+- **`e2eeProtocols` on model capabilities**, and `e2ee_protocols` on the result of `models.get_capabilities()`, list the encryption protocols a model supports. The SDK uses `v1`, so `require_e2ee=True` now skips a model that lists its protocols without `v1`. Every E2EE model offered `v1` when this was added.
+- **`model=` is optional on `video.retrieve()` and `video.cancel()`.** The API now identifies the job by `queue_id` alone. Passing `model=` still works.
 
 ### Changed
 
