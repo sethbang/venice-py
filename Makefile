@@ -253,13 +253,15 @@ type-check-report: ## Generate mypy coverage report
 	$(MYPY) src/ --html-report mypy-report --show-error-codes
 	@echo "$(YELLOW)Report generated at mypy-report/index.html$(NC)"
 
-# pip-audit runs with no suppressions. If a vulnerability ever has to be waived,
-# add a --ignore-vuln entry here with the ID, the package, and a one-line reason,
-# and delete it as soon as the fix ships.
+# If a vulnerability has to be waived, add a --ignore-vuln entry here with the ID,
+# the package, and a one-line reason, and delete it as soon as the fix ships.
+# Waived:
+#   CVE-2026-137940 (Pillow 13.0.0, no fix released): a crash in ImageMath, which
+#   nothing here uses.
 security: ## Run security scans (pip-audit, bandit)
 	@echo "$(GREEN)Running security checks...$(NC)"
 	@echo "$(YELLOW)Checking dependencies...$(NC)"
-	$(RUN) pip-audit
+	$(RUN) pip-audit --ignore-vuln CVE-2026-137940
 	@echo "$(YELLOW)Scanning code...$(NC)"
 	$(RUN) bandit -r src/ -ll
 
