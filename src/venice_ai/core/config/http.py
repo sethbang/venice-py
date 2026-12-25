@@ -33,7 +33,9 @@ class HttpClientConfig(BaseModel):
         gt=0,
         description="Request timeout in seconds, streams included. The 30s default applies "
         "to clients built by VeniceClientFactory. VeniceClient(config=...) uses this field "
-        "only when it was set, and otherwise keeps its own 120s default.",
+        "only when it was set, and otherwise keeps its own default: 120s for a request, while "
+        "a chat or responses stream must start within 120s and then fails only after 120s of "
+        "silence.",
     )
 
     max_connections: int = Field(

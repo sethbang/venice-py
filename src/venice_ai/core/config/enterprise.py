@@ -251,9 +251,8 @@ class SchedulerConfig(BaseModel):
         "for its response to start before it fails it with its own timeout error. Left "
         "unset, VeniceClientFactory uses the HTTP timeout plus 30 seconds (at most 300), "
         "so an HTTP timeout below 300 seconds fires first; for a longer one, set this "
-        "too. A call cancelled while it waits keeps its limiter slot until the "
-        "response starts, the HTTP timeout or this limit, whichever comes first. Above 300 "
-        "seconds, the Redis backend may stop counting a request that is still waiting.",
+        "too. Above 300 seconds, the Redis backend may stop counting a request that is "
+        "still waiting.",
     )
 
     enable_priority_scheduling: bool = Field(

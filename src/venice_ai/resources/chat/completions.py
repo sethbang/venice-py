@@ -137,6 +137,7 @@ from ...types.api.models import LLMModelPricing
 
 # Import streaming models from generated.streaming module
 from ...types.api.streaming import ChatCompletionChunk, ChunkModelFactory
+from ...utils.errors import _ClientOwnTimeout
 from ...validation.validators import validate_model_id
 
 if TYPE_CHECKING:
@@ -1814,7 +1815,7 @@ class ChatCompletions(APIResource["VeniceClient"]):
             # With stream=False the caller sees a plain request, so the client's
             # timeout limits it, not the default for streams.
             if timeout is None and not stream:
-                timeout = self._client._timeout
+                timeout = _ClientOwnTimeout.copy_of(self._client._timeout)
             slot = _ResponseSlot()
             raw_iterator = self._client._stream_request(
                 method="POST",

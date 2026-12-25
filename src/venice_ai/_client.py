@@ -23,6 +23,8 @@ from yarl import URL
 
 from . import _constants
 from ._base_url import DEFAULT_API_VERSION, normalize_base_url
+from ._limited_send import limited_send
+from ._limiter_start import LimiterStarts
 from .core.auth import create_auth_headers, resolve_api_key
 from .core.http_client import ConnectionLimits, _extract_rate_limit_headers
 from .exceptions import (
@@ -61,6 +63,7 @@ from .utils import NOT_GIVEN, NotGiven, serialize_form_value
 from .utils.errors import (
     Phase,
     ResponseSummary,
+    _ClientOwnTimeout,
     input_free_validation_error,
     parse_json,
     read_body,
@@ -71,6 +74,9 @@ from .utils.errors import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: The shortest timeout, in seconds, that a request classifier accepts.
+_MIN_CLASSIFIER_TIMEOUT = 0.1
 
 #: How long a later ``close()`` waits for the first to finish.
 _CLOSE_JOIN_TIMEOUT_SECONDS = 30.0
@@ -526,6 +532,7 @@ class VeniceClient:
         # Set by _inject_rate_limiter. A limiter given to the constructor is the
         # caller's: close() stops it but leaves its backend alone.
         self._owns_rate_limiter_backend = False
+        self._limiter_starts = LimiterStarts()
 
         # Initialize API resources
         self.chat = ChatResource(self)
@@ -988,16 +995,15 @@ class VeniceClient:
     async def _ensure_rate_limiter_and_start(self) -> None:
         # If we have a rate limiter, ensure it's started
         if self.rate_limiter is not None:
-            if not self.rate_limiter.is_running():
-                await self.rate_limiter.start()
+            await self._limiter_starts.ensure_running(self.rate_limiter)
             return
 
         if not self._should_use_rate_limiter():
             return
 
         # Fallback: use scheduler_manager if available
-        if self._scheduler_manager and not self._scheduler_manager.is_running():
-            await self._scheduler_manager.start()
+        if self._scheduler_manager:
+            await self._limiter_starts.ensure_running(self._scheduler_manager)
 
         self.rate_limiter = self._scheduler_manager
 
@@ -1259,39 +1265,42 @@ class VeniceClient:
 
             # Extract numeric timeout for classification
             timeout_value = resolve_timeout(timeout, self._timeout)
-            # Without a total, the limiter may wait as long as the caller
-            # accepts silence, and at least 60 s.
-            numeric_timeout = timeout_value.total or max(60.0, timeout_value.sock_read or 0.0)
+            limiter_timeout = self._limiter_timeout(timeout_value)
 
             # Create request dict for classification
             request_dict = {
                 "model": model_id,
                 "endpoint": path,
-                "timeout": numeric_timeout,
+                "timeout": max(_MIN_CLASSIFIER_TIMEOUT, limiter_timeout),
             }
+
+            # Only a timeout the caller gave this call changes how long the
+            # limiter may wait, not one the SDK filled in: the client's own
+            # or the default for streams.
+            timeout_from_caller = not (
+                timeout is None
+                or timeout is _constants.DEFAULT_STREAM_TIMEOUT
+                or isinstance(timeout, _ClientOwnTimeout)
+            )
+
+            from ._queue_types import RequestMetadata, ResourceType
 
             # Classify request to create metadata
             if hasattr(self.rate_limiter, "classifier") and self.rate_limiter.classifier:
                 metadata = await self.rate_limiter.classifier.classify(request_dict)
             else:
                 # Fallback: create minimal metadata without classifier
-                from ._queue_types import RequestMetadata, ResourceType
-
                 metadata = RequestMetadata(
                     request_id=f"{method}:{path}",
                     model_id=model_id,
                     resource_type=ResourceType.LLM,
                     endpoint=path,
                 )
-                # Only a timeout the caller gave this call changes how long the
-                # limiter may wait, not one the SDK filled in: the client's own
-                # or the default for streams.
-                if (
-                    timeout is not None
-                    and timeout is not self._timeout
-                    and timeout is not _constants.DEFAULT_STREAM_TIMEOUT
-                ):
-                    metadata.timeout = numeric_timeout
+            # A classifier may return metadata of a type without these fields.
+            if timeout_from_caller and isinstance(metadata, RequestMetadata):
+                metadata.timeout = limiter_timeout
+                # Without a total, the caller set no limit on the whole call.
+                metadata.timeout_from_caller = (timeout_value.total or 0) > 0
 
             # Wrap HTTP call in callable for scheduler
             async def execute_http_request() -> aiohttp.ClientResponse:
@@ -1320,19 +1329,24 @@ class VeniceClient:
 
             # Submit through scheduler for queueing and rate limit management
             logger.debug(f"Routing request through scheduler. Path: {path}, Model: {model_id}")
-            result = await self.rate_limiter.submit_request(
-                metadata,
-                execute_http_request,
-                error_factory=_make_status_error,
-            )
+            with limited_send(self.rate_limiter, execute_http_request) as send:
+                result = await self.rate_limiter.submit_request(
+                    metadata,
+                    send,
+                    error_factory=_make_status_error,
+                )
 
-            # For INTELLIGENT mode, await the future to get actual response
-            if hasattr(result, "request") and result.request and hasattr(result.request, "future"):
-                logger.debug("Awaiting queued request future for completion")
-                response = await result.request.future
-            else:
-                # BASIC mode returns result directly
-                response = result
+                # For INTELLIGENT mode, await the future to get actual response
+                if (
+                    hasattr(result, "request")
+                    and result.request
+                    and hasattr(result.request, "future")
+                ):
+                    logger.debug("Awaiting queued request future for completion")
+                    response = await result.request.future
+                else:
+                    # BASIC mode returns result directly
+                    response = result
         else:
             # Direct execution (for force_direct or no scheduler)
             if force_direct:
@@ -1400,6 +1414,18 @@ class VeniceClient:
             )
 
         return response  # type: ignore[no-any-return]
+
+    @staticmethod
+    def _limiter_timeout(timeout: aiohttp.ClientTimeout) -> float:
+        """How many seconds a rate limiter may let a request sent with *timeout* wait.
+
+        aiohttp reads a total of 0 or less as no limit. Without a total, the
+        limiter may wait as long as the caller accepts silence, and at least
+        60 seconds.
+        """
+        if timeout.total is not None and timeout.total > 0:
+            return timeout.total
+        return max(60.0, timeout.sock_read or 0.0)
 
     @staticmethod
     async def _send(
@@ -1936,12 +1962,14 @@ class VeniceClient:
             finally:
                 await self._cleanup_rate_limiter_backend()
 
-    @staticmethod
-    async def _stop_rate_limiter(limiter: Any) -> None:
+    async def _stop_rate_limiter(self, limiter: Any) -> None:
         if limiter is None:
             return
         try:
-            await limiter.stop()
+            try:
+                await self._limiter_starts.interrupt(limiter)
+            finally:
+                await limiter.stop()
         except Exception as e:  # noqa: BLE001 - shutdown must reach the HTTP resources
             logger.warning(f"Error stopping rate limiter: {e}")
 

@@ -365,6 +365,26 @@ def resolve_timeout(
     return aiohttp.ClientTimeout(total=float(timeout))
 
 
+class _ClientOwnTimeout(aiohttp.ClientTimeout):
+    """A copy of the client's timeout that the SDK passes to one of its own requests.
+
+    It limits the request exactly as the original does. The type tells the rate
+    limiter that the caller set no timeout for this request.
+    """
+
+    __slots__ = ()
+
+    @classmethod
+    def copy_of(cls, timeout: aiohttp.ClientTimeout) -> _ClientOwnTimeout:
+        return cls(
+            total=timeout.total,
+            connect=timeout.connect,
+            sock_read=timeout.sock_read,
+            sock_connect=timeout.sock_connect,
+            ceil_threshold=timeout.ceil_threshold,
+        )
+
+
 async def read_body(response: Any) -> bytes:
     """Read a response body, mapping a stalled or dropped transfer to SDK errors.
 

@@ -46,6 +46,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
+from ._limited_send import CancelledSends
 from .core.config import BackendType, RedisBackendConfig, SchedulerConfig, VeniceAIConfig
 from .core.config._deprecation import warn_user
 from .rate_limiting import NoOpRateLimiter, RateLimiterProtocol, SimpleRateLimiter
@@ -73,6 +74,14 @@ class AdaptiveSchedulerAdapter:
     where RateLimiterProtocol is expected.
     """
 
+    #: The scheduler creates a task for each request, so the client may cancel the
+    #: task that runs a send without affecting other requests.
+    runs_each_send_in_own_task = True
+
+    #: The scheduler says that it is running from the moment ``start()`` begins, so
+    #: a start must not end with the call that began it.
+    starts_in_own_task = True
+
     def __init__(self, scheduler: Any) -> None:
         """
         Initialize the adapter.
@@ -81,6 +90,7 @@ class AdaptiveSchedulerAdapter:
             scheduler: The AdaptiveScheduler instance to wrap
         """
         self._scheduler = scheduler
+        self.cancelled_sends = CancelledSends()
 
     async def submit_request(
         self,
@@ -117,8 +127,14 @@ class AdaptiveSchedulerAdapter:
         await self._scheduler.start()
 
     async def stop(self) -> None:
-        """Stop the scheduler."""
-        await self._scheduler.stop()
+        """Stop the scheduler, once it has released the capacity of cancelled requests.
+
+        Requests that are still queued may be sent while it does.
+        """
+        try:
+            await self.cancelled_sends.wait()
+        finally:
+            await self._scheduler.stop()
 
     async def cleanup_backend(self) -> None:
         """Release the connections of the scheduler's state backend, if it has one."""

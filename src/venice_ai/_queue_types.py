@@ -137,6 +137,8 @@ class RequestMetadata:
         priority: Request priority level (higher numbers = higher priority)
         submitted_at: UTC timestamp when the request was submitted to the queue
         timeout: Maximum time to wait for request completion (seconds)
+        timeout_from_caller: Whether ``timeout`` is a limit the caller set on this
+            whole call, rather than a default
         client_id: Optional client identifier for multi-tenant scenarios
         endpoint: API endpoint path for debugging and metrics
         requires_model: Whether this request requires a specific model (vs. generic endpoint)
@@ -157,6 +159,7 @@ class RequestMetadata:
     client_id: str | None = None
     endpoint: str | None = None
     requires_model: bool = True
+    timeout_from_caller: bool = False
 
 
 @dataclass

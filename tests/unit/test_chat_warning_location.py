@@ -108,6 +108,27 @@ async def test_two_call_sites_both_warn_under_the_default_filter() -> None:
     assert len(record) == 2
 
 
+async def test_calls_in_helper_functions_point_at_the_helper() -> None:
+    async def create(client: VeniceClient) -> None:
+        await client.chat.completions.create(model="m", messages=MESSAGES, **OPTION)
+
+    async def stream(client: VeniceClient) -> None:
+        await client.chat.completions.stream(model="m", messages=MESSAGES, **OPTION)
+
+    async def both(client: VeniceClient) -> None:
+        for helper in (create, stream):
+            await helper(client)
+
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("ignore")
+        warnings.filterwarnings("default", message=OURS)
+        async with VeniceClient(api_key="k", base_url=NOWHERE) as client:
+            await both(client)
+    assert len(record) == 2
+    for warning, call in zip(record, ("completions.create(", "completions.stream("), strict=True):
+        _assert_points_at(warning, call)
+
+
 @pytest.mark.skipif(sys.version_info < (3, 12), reason="wait_for() starts a task before 3.12")
 async def test_a_call_under_wait_for_points_at_the_caller(
     caught: list[warnings.WarningMessage],
