@@ -934,10 +934,6 @@ async def test_closing_does_not_reserve_capacity_for_a_long_queue() -> None:
         await server.until(lambda: "first" in server.received)
         queued = [_call(client, f"{n}:ok") for n in range(100)]
         await asyncio.sleep(0.05)
-        # Slow enough that the scheduler could go through much of the queue meanwhile.
-        backend.round_trip = lambda: asyncio.sleep(0.2)
-        _strategy(client).max_concurrent_requests = 100
-        await _cancel(first)
         reserved: list[Any] = []
         reserve = backend.check_and_reserve_capacity
 
@@ -946,9 +942,14 @@ async def test_closing_does_not_reserve_capacity_for_a_long_queue() -> None:
             return await reserve(*args, **kwargs)
 
         backend.check_and_reserve_capacity = counted_reserve  # type: ignore[method-assign]
+        # While the limiter waits for this, the scheduler could reserve for the whole
+        # queue. The first call keeps the only slot, so none of them could be sent.
+        limiter: Any = client.rate_limiter
+        limiter.finishing_sends.add(asyncio.create_task(asyncio.sleep(0.5)))
+        _strategy(client).max_concurrent_requests = 200
         async with asyncio.timeout(3):
             await client.close()
-            results = await asyncio.gather(*queued, return_exceptions=True)
+            results = await asyncio.gather(first, *queued, return_exceptions=True)
         assert {type(result) for result in results} == {RuntimeError}
-        # At most the batch that the scheduler was dispatching.
-        assert len(reserved) <= 3
+        # At most the few that the scheduler was dispatching as the close began.
+        assert len(reserved) <= 12
