@@ -15,7 +15,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections import Counter
 from datetime import UTC, datetime
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -90,6 +92,7 @@ class RateLimitDiscovery:
 
         # Cache stampede prevention: track in-flight refresh operations
         self._refresh_futures: dict[str, asyncio.Future[dict[str, RateLimitBucket]]] = {}
+        self._waiting_calls: Counter[asyncio.Future[Any]] = Counter()
 
         # Default tiers for fallback
         self._ensure_default_tiers()
@@ -136,42 +139,58 @@ class RateLimitDiscovery:
         # Track total tier discovery requests
         self._record_tier_discovery_request()
 
-        # A refresh is cancelled when the call that runs it is. One of the calls
-        # waiting for it then runs the next one.
-        previous_refresh = self._last_refresh
-        while (pending := self._refresh_futures.get(refresh_key)) and not pending.cancelled():
-            if pending.get_loop() is not asyncio.get_running_loop():
-                # Waiting for it here would never end.
-                raise RuntimeError(
-                    "The rate limits are being looked up in a different event loop. "
-                    "Create a new VeniceClient instance for each event loop."
-                )
-            logger.debug(
-                "Tier discovery already in progress, waiting for result (stampede prevention)"
+        refresh = self._refresh_futures.get(refresh_key)
+        if refresh is None or refresh.cancelled():
+            # In a task of its own, so that cancelling a call does not end it for the others.
+            refresh = asyncio.create_task(self._refresh())
+            self._refresh_futures[refresh_key] = refresh
+            refresh.add_done_callback(partial(self._forget_refresh, refresh_key))
+            await self._wait_for_refresh(refresh_key, refresh)
+            return refresh.result()
+
+        if refresh.get_loop() is not asyncio.get_running_loop():
+            # Waiting for it here would never end.
+            raise RuntimeError(
+                "The rate limits are being looked up in a different event loop. "
+                "Create a new VeniceClient instance for each event loop."
             )
+        logger.debug("Tier discovery already in progress, waiting for result (stampede prevention)")
 
-            # Track coalesced request (cache hit from stampede prevention)
-            self._record_coalesced_request()
+        # Track coalesced request (cache hit from stampede prevention)
+        self._record_coalesced_request()
 
-            # Track concurrent requests during coalescing
-            concurrent_count = len([f for f in self._refresh_futures.values() if not f.done()])
-            self._record_concurrent_requests(concurrent_count)
+        # Track concurrent requests during coalescing
+        concurrent_count = len([f for f in self._refresh_futures.values() if not f.done()])
+        self._record_concurrent_requests(concurrent_count)
 
-            start_time = time.time()
-            # Unlike awaiting the future, this neither cancels it for the other
-            # calls when this one is cancelled, nor raises if it is cancelled.
-            await asyncio.wait([pending])
-            if not pending.cancelled():
-                # Record time saved by not making a duplicate API call
-                self._record_time_saved(time.time() - start_time)
-                return pending.result()
-            if self._last_refresh is not previous_refresh:
-                # Another waiting call has already run the next one.
-                return self.tiers
+        start_time = time.time()
+        await self._wait_for_refresh(refresh_key, refresh)
+        # Record time saved by not making a duplicate API call
+        self._record_time_saved(time.time() - start_time)
+        return refresh.result()
 
-        # Nothing is awaited since the check, so only one call gets here at a time.
-        refresh_future: asyncio.Future[dict[str, RateLimitBucket]] = asyncio.Future()
-        self._refresh_futures[refresh_key] = refresh_future
+    async def _wait_for_refresh(self, key: str, refresh: asyncio.Future[Any]) -> None:
+        """Wait for a refresh, and cancel it if the last call waiting for it is cancelled."""
+        self._waiting_calls[refresh] += 1
+        try:
+            # Unlike awaiting the refresh, this does not cancel it with the call.
+            await asyncio.wait([refresh])
+        finally:
+            self._waiting_calls[refresh] -= 1
+            if not self._waiting_calls[refresh]:
+                del self._waiting_calls[refresh]
+                if not refresh.done():
+                    self._forget_refresh(key, refresh)  # A new call must not join it
+                    refresh.cancel()
+
+    def _forget_refresh(self, key: str, refresh: asyncio.Future[Any]) -> None:
+        if self._refresh_futures.get(key) is refresh:
+            del self._refresh_futures[key]
+        if refresh.done() and not refresh.cancelled():
+            refresh.exception()  # Not "never retrieved" if no call is waiting
+
+    async def _refresh(self) -> dict[str, RateLimitBucket]:
+        """Look the tiers up. The current ones stay if the answer cannot be used."""
         try:
             # Track actual API call (unique request)
             self._record_api_call()
@@ -186,20 +205,8 @@ class RateLimitDiscovery:
                 logger.info(
                     f"Discovered {len(self.tiers)} tiers with {len(self.model_to_tier)} models"
                 )
-            refresh_future.set_result(self.tiers)
         except (ValueError, TypeError, AttributeError, OSError) as e:
             logger.exception(f"Error discovering tiers: {e}")
-            # Fall back to the current tiers
-            refresh_future.set_result(self.tiers)
-        except Exception as e:
-            # The waiting calls fail as this one does.
-            refresh_future.set_exception(e)
-            refresh_future.exception()  # Not "never retrieved" if no call is waiting
-            raise
-        finally:
-            self._refresh_futures.pop(refresh_key, None)
-            refresh_future.cancel()  # No effect once it has a result or an exception
-
         return self.tiers
 
     async def _fetch_rate_limits_simple(self) -> list[dict[str, Any]] | None:

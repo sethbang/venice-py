@@ -114,6 +114,10 @@ In the adaptive rate limiter, a cancelled call stays in the queue until its turn
 is dropped then. With the in-memory backend it still uses up one request of the limiter's
 own estimate of your remaining limit, so cancelling many calls can delay later ones.
 
+Closing a client on the adaptive rate limiter ends its unfinished calls with
+`RuntimeError`. Queued requests are not sent; one already in flight may still be billed.
+Await your calls before you leave the `async with` block if you need their results.
+
 A config you dump and reload has every field set, the timeout included, so a config
 that never set one comes back with 30 seconds rather than the client's 120. Dump with
 `config.model_dump(exclude_unset=True)` to keep it unset. A full dump also pins

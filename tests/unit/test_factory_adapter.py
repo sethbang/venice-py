@@ -65,4 +65,7 @@ class TestAdaptiveSchedulerAdapter:
         result = await adapter.submit_request(metadata, request_func, error_factory=None)
         assert result == "result"
         # error_factory should not be passed to the underlying scheduler
-        mock_scheduler.submit_request.assert_awaited_once_with(metadata, request_func)
+        [call] = mock_scheduler.submit_request.await_args_list
+        assert call.kwargs == {}
+        assert call.args[0] is metadata
+        assert await call.args[1]() == "response"

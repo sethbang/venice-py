@@ -66,23 +66,40 @@ async def test_limits_are_fetched_again_once_they_have_expired() -> None:
         assert client.fetches == fetches
 
 
-@pytest.mark.parametrize("answered_at_once", [False, True])
-async def test_when_the_fetching_call_is_cancelled_one_other_call_fetches(
-    answered_at_once: bool,
-) -> None:
+async def test_cancelling_calls_does_not_restart_the_fetch_for_the_others() -> None:
     client = _Client()
-    calls = await _start(client, 4)
-    calls[0].cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await calls[0]
-    if not answered_at_once:
-        async with asyncio.timeout(2):
-            while client.fetches < 2:
-                await asyncio.sleep(0)
+    calls = await _start(client, 5)
+    for call in calls[:4]:
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
     client.release.set()
     async with asyncio.timeout(2):
-        assert await asyncio.gather(*calls[1:]) == ["m"] * 3
+        assert await calls[4] == "m"
+    assert client.fetches == 1
+
+
+async def test_the_fetch_ends_with_the_last_call_that_needs_it() -> None:
+    client = _Client()
+    before = asyncio.all_tasks()
+    discovery = RateLimitDiscovery(client=client, account_id="a")  # type: ignore[arg-type]
+    calls = [asyncio.create_task(discovery.discover_tiers()) for _ in range(2)]
+    async with asyncio.timeout(2):
+        while not client.fetches:
+            await asyncio.sleep(0)
+        for call in calls:
+            call.cancel()
+        await asyncio.wait(calls)
+        # A new call does not join the fetch that is ending.
+        new = asyncio.create_task(discovery.discover_tiers())
+        while asyncio.all_tasks() - before - {new} and client.fetches < 2:
+            await asyncio.sleep(0)
+        await asyncio.sleep(0.01)
+        assert len(asyncio.all_tasks() - before) == 2  # The new call and its fetch
+        client.release.set()
+        assert "m" in await new
     assert client.fetches == 2
+    assert asyncio.all_tasks() == before
 
 
 async def test_a_waiting_call_cancelled_together_with_the_fetching_one_is_cancelled() -> None:
