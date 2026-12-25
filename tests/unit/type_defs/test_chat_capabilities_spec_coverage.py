@@ -26,6 +26,7 @@ from venice_ai.types.api.models import ModelCapabilities, ModelResponse, ModelsL
 SPEC_TEXT_CAPABILITY_KEYS = frozenset(
     {
         "defaultReasoningEffort",
+        "e2eeProtocols",
         "maxImages",
         "maxVideos",
         "optimizedForCode",
@@ -178,6 +179,7 @@ _NON_BOOL_VALUES: dict[str, Any] = {
     "maxVideos": 3,
     "reasoningEffortOptions": ["low", "high"],
     "defaultReasoningEffort": "high",
+    "e2eeProtocols": ["near-v4", "v1"],
 }
 
 

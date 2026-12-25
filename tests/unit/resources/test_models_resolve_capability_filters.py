@@ -676,6 +676,32 @@ class TestCachingImagesAndE2eeFilters:
         catalog = [_text("plain-chat", traits=["default"]), _text("e2ee-unflagged")]
         assert await _resource(catalog).resolve_chat(require_e2ee=True) == "e2ee-unflagged"
 
+    async def test_require_e2ee_skips_a_model_without_the_v1_protocol(self) -> None:
+        catalog = [
+            _text(
+                "e2ee-new-only",
+                traits=["default"],
+                extra_caps={"supportsE2EE": True, "e2eeProtocols": ["near-v4"]},
+            ),
+            _text(
+                "e2ee-both", extra_caps={"supportsE2EE": True, "e2eeProtocols": ["near-v4", "v1"]}
+            ),
+        ]
+        assert await _resource(catalog).resolve_chat(require_e2ee=True) == "e2ee-both"
+        with pytest.raises(ValueError, match="e2ee=True"):
+            await _resource(catalog[:1]).resolve_chat(require_e2ee=True)
+
+    async def test_exclude_e2ee_skips_a_model_with_any_protocol(self) -> None:
+        catalog = [
+            _text(
+                "new-only",
+                traits=["default"],
+                extra_caps={"supportsE2EE": True, "e2eeProtocols": ["near-v4"]},
+            ),
+            _text("plain-chat"),
+        ]
+        assert await _resource(catalog).resolve_chat(exclude_e2ee=True) == "plain-chat"
+
     async def test_capability_flags_reach_the_selector_cache(self) -> None:
         resource = _resource(self.CATALOG)
         await resource.resolve_chat()

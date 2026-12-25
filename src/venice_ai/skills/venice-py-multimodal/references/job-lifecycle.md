@@ -190,7 +190,7 @@ status = await client.video.retrieve(          # keyword-only -> VideoRetrieveRe
 # poll status until complete, then fetch the output URL it carries
 ```
 
-`retrieve()` is keyword-only (`model=` + `queue_id=`) and returns a `VideoRetrieveResponse` status object — it does **not** rebuild a `VideoJob`. Poll it until the job reports complete.
+`retrieve()` is keyword-only (`queue_id=`; `model=` is optional for video) and returns a `VideoRetrieveResponse` status object — it does **not** rebuild a `VideoJob`. Poll it until the job reports complete.
 
 ## Cost-quote-before-run
 

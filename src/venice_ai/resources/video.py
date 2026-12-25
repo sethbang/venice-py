@@ -1170,7 +1170,7 @@ class Video(APIResource["VeniceClient"]):
     async def retrieve(
         self,
         *,
-        model: str,
+        model: str | None = None,
         queue_id: str,
         delete_media_on_completion: bool = False,
     ) -> VideoRetrieveResponse:
@@ -1187,8 +1187,8 @@ class Video(APIResource["VeniceClient"]):
         - :class:`~venice_ai.types.api.video.VideoCompletedStatus` —
           complete, download from ``url``
 
-        :param model: Model ID used for generation.
-        :type model: str
+        :param model: Optional. The API ignores it: ``queue_id`` identifies the job.
+        :type model: str | None
         :param queue_id: Queue ID from the queue response.
         :type queue_id: str
         :param delete_media_on_completion: Auto-delete media after successful
@@ -1217,9 +1217,7 @@ class Video(APIResource["VeniceClient"]):
             # access on its own, so keep it out of output and logs.
             job = VideoJob(client, queued)
             while True:
-                status = await client.video.retrieve(
-                    model=queued.model, queue_id=queued.queue_id
-                )
+                status = await client.video.retrieve(queue_id=queued.queue_id)
                 if status.status == "COMPLETED":
                     await job.download("output.mp4", status)
                     break
@@ -1327,7 +1325,7 @@ class Video(APIResource["VeniceClient"]):
     async def cancel(
         self,
         *,
-        model: str,
+        model: str | None = None,
         queue_id: str,
     ) -> VideoCompleteResponse:
         """
@@ -1348,8 +1346,8 @@ class Video(APIResource["VeniceClient"]):
         by sending ``DELETE`` to the ``download_url`` (no API key needed), or
         call :meth:`VideoJob.cancel`, which does that first.
 
-        :param model: Model ID used for generation.
-        :type model: str
+        :param model: Optional. The API ignores it: ``queue_id`` identifies the job.
+        :type model: str | None
         :param queue_id: Queue ID to release.
         :type queue_id: str
 
@@ -1361,10 +1359,7 @@ class Video(APIResource["VeniceClient"]):
 
         Example::
 
-            result = await client.video.cancel(
-                model="wan-2.6-text-to-video",
-                queue_id="queue_abc123",
-            )
+            result = await client.video.cancel(queue_id="queue_abc123")
             print(f"Cleanup successful: {result.success}")
         """
         request = VideoCompleteRequest.model_validate(

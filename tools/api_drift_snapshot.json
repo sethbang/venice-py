@@ -463,6 +463,7 @@
             "data[].model_spec.betaModel",
             "data[].model_spec.capabilities",
             "data[].model_spec.capabilities.defaultReasoningEffort",
+            "data[].model_spec.capabilities.e2eeProtocols",
             "data[].model_spec.capabilities.maxImages",
             "data[].model_spec.capabilities.maxVideos",
             "data[].model_spec.capabilities.optimizedForCode",
@@ -2117,6 +2118,8 @@
             "output[].role",
             "output[].status",
             "output[].summary",
+            "output[].summary[].text",
+            "output[].summary[].type",
             "output[].type",
             "status",
             "usage",
@@ -2951,6 +2954,9 @@
       "\"in_progress\"",
       "\"incomplete\""
     ],
+    "POST /responses response.200.output[].summary[].type": [
+      "\"summary_text\""
+    ],
     "POST /responses response.200.output[].type": [
       "\"custom_tool_call\"",
       "\"function_call\"",
@@ -3151,6 +3157,7 @@
     "schemas/CreateDecisionRequestSchema.model": [
       "\"clef\"",
       "\"clef-api\"",
+      "\"jev-1-16-0\"",
       "\"jev-latest\""
     ],
     "schemas/CreateDecisionRequestSchema.questions{}.type": [
@@ -3233,6 +3240,10 @@
       "\"minimal\"",
       "\"none\"",
       "\"xhigh\""
+    ],
+    "schemas/ModelResponse.model_spec.capabilities.e2eeProtocols[]": [
+      "\"near-v4\"",
+      "\"v1\""
     ],
     "schemas/ModelResponse.model_spec.capabilities.quantization": [
       "\"bf16\"",
@@ -3728,6 +3739,9 @@
       "\"failed\"",
       "\"in_progress\"",
       "\"incomplete\""
+    ],
+    "schemas/ResponsesResponse.output[].summary[].type": [
+      "\"summary_text\""
     ],
     "schemas/ResponsesResponse.output[].type": [
       "\"custom_tool_call\"",

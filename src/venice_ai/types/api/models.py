@@ -17,8 +17,8 @@ class ModelCapabilities(BaseModel):
     """Text model capabilities.
 
     All capability fields are validated against live API responses.
-    API returns these fields: defaultReasoningEffort, maxImages, maxVideos,
-    optimizedForCode, quantization, reasoningEffortOptions, supportsAudioInput,
+    API returns these fields: defaultReasoningEffort, e2eeProtocols, maxImages,
+    maxVideos, optimizedForCode, quantization, reasoningEffortOptions, supportsAudioInput,
     supportsE2EE, supportsFunctionCalling, supportsLogProbs, supportsMultipleImages,
     supportsReasoning, supportsReasoningEffort, supportsResponseSchema,
     supportsTeeAttestation, supportsVideoInput, supportsVision, supportsWebSearch,
@@ -111,6 +111,14 @@ class ModelCapabilities(BaseModel):
         description=(
             "Does the model support end-to-end encrypted inference? Requires "
             "supportsTeeAttestation to also be true."
+        ),
+    )
+    e2eeProtocols: list[str] | None = Field(
+        default=None,
+        description=(
+            "TEE/E2EE protocols the model supports, in the API's order of preference. "
+            "Known values: 'v1' (the one ``e2ee=`` uses) and 'near-v4'. Open str (not "
+            "a Literal) so a new protocol never crashes parsing."
         ),
     )
     supportsStyleReferences: bool | None = Field(

@@ -51,8 +51,8 @@ SPEC_REQUIRED: dict[str, frozenset[str]] = {
         }
     ),
     "QuoteVideoRequest": frozenset({"model", "duration"}),
-    "RetrieveVideoRequest": frozenset({"model", "queue_id"}),
-    "CompleteVideoRequest": frozenset({"model", "queue_id"}),
+    "RetrieveVideoRequest": frozenset({"queue_id"}),
+    "CompleteVideoRequest": frozenset({"queue_id"}),
 }
 
 # SDK model -> (spec location, fields the SDK may additionally require)
