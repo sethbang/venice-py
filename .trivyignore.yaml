@@ -1,26 +1,14 @@
-# Accepted findings, scoped to the documentation site.
+# Accepted findings.
 #
-# Nothing listed here reaches anyone who installs the package: pyproject.toml
-# ships src/venice_ai alone, and website/ builds a static site that Cloudflare
-# Pages serves with no runtime server of its own.
+# The website/package-lock.json entries never reach anyone who installs the
+# package: pyproject.toml ships src/venice_ai alone, and website/ builds a static
+# site that Cloudflare Pages serves with no runtime server of its own. The
+# poetry.lock entry is a Python dependency whose affected code the SDK never calls.
 #
 # Every entry carries an expiry so it returns for review instead of suppressing
 # a finding that has since become fixable.
 
 vulnerabilities:
-  - id: CVE-2026-118764
-    paths:
-      - "website/package-lock.json"
-    statement: >-
-      minimatch 9.0.9 denial of service via a crafted glob. The only 9.x copy is
-      the one docusaurus-plugin-llms pulls in: its latest release, 0.6.2, still
-      pins minimatch 9.0.3, which an override in website/package.json moves to
-      9.0.9. The plugin calls minimatch with {matchBase: true} only, while the
-      advisory needs optimizationLevel >= 2, and the patterns it matches come
-      from our own docusaurus config at build time. The fix, 11.0.1, is two
-      majors above what the plugin pins.
-    expired_at: 2027-02-20
-
   # css-what 6.2.2: three advisories, all fixed only in 8.1.0. Every copy is
   # reached through the docs build (renderkid's css-select 4.3.0, cheerio's
   # css-select 5.2.2, svgo 3.3.5), parsing selectors from our own HTML and SVG,
@@ -50,3 +38,108 @@ vulnerabilities:
       attacker-supplied selectors, and ours come from our own content at docs
       build time.
     expired_at: 2027-03-15
+
+  # domutils 2.8.0 and 3.2.2: fixed only in 4.1.0, which is ESM-only and has a
+  # different adapter interface. Forcing it with an override leaves the docs build
+  # green but breaks cheerio and pretty-error ("adapter.isTag is not a function").
+  # cheerio is used only by the blog feed, and the blog is disabled; pretty-error
+  # only formats dev-server errors. Revisit once Docusaurus drops both.
+  - id: CVE-2026-145158  # GHSA-pvqx-4ghw-x6gp
+    paths:
+      - "website/package-lock.json"
+    statement: >-
+      domutils quadratic time comparing positions of deeply nested nodes.
+      Reached only through the disabled blog feed and dev-server error
+      formatting, never with untrusted documents.
+    expired_at: 2027-03-29
+  - id: CVE-2026-145164  # GHSA-67qx-9g9r-35qr
+    paths:
+      - "website/package-lock.json"
+    statement: >-
+      domutils getFeed() multiplies media objects for nested feed items.
+      Reached only through the disabled blog feed and dev-server error
+      formatting, never with untrusted documents.
+    expired_at: 2027-03-29
+  - id: CVE-2026-145165  # GHSA-42h4-gpjh-8xhf
+    paths:
+      - "website/package-lock.json"
+    statement: >-
+      domutils excessive CPU use in removeSubsets(). Reached only through the
+      disabled blog feed and dev-server error formatting, never with untrusted
+      documents.
+    expired_at: 2027-03-29
+  - id: CVE-2026-145166  # GHSA-5pwf-qwq7-cwxj
+    paths:
+      - "website/package-lock.json"
+    statement: >-
+      domutils stack overflow in findOne(), existsOne() and getElementById().
+      Reached only through the disabled blog feed and dev-server error
+      formatting, never with untrusted documents.
+    expired_at: 2027-03-29
+  - id: CVE-2026-145167  # GHSA-f3vc-4w2g-4762
+    paths:
+      - "website/package-lock.json"
+    statement: >-
+      domutils stack overflow during text extraction. Reached only through the
+      disabled blog feed and dev-server error formatting, never with untrusted
+      documents.
+    expired_at: 2027-03-29
+  - id: CVE-2026-145168  # GHSA-qx47-vpjg-465w
+    paths:
+      - "website/package-lock.json"
+    statement: >-
+      domutils quadratic time in find() and findAll(). Reached only through
+      the disabled blog feed and dev-server error formatting, never with
+      untrusted documents.
+    expired_at: 2027-03-29
+
+  # html-minifier-terser 6.1.0 and 7.2.0: every version through 8.0.0 is affected
+  # and none is patched. `faster: true` in the Docusaurus config minifies pages with
+  # SWC instead, and html-webpack-plugin only serves the local dev server. Revisit
+  # when Docusaurus drops the package, or if `faster` is ever turned off.
+  - id: CVE-2026-162107  # GHSA-8qm5-hj8f-2jcg
+    paths:
+      - "website/package-lock.json"
+    statement: >-
+      html-minifier-terser XSS through malformed markup. Not called: the docs
+      build minifies our own pages with SWC.
+    expired_at: 2027-03-29
+  - id: CVE-2026-162109  # GHSA-rhj3-8v7v-9x9v
+    paths:
+      - "website/package-lock.json"
+    statement: >-
+      html-minifier-terser XSS through noscript, noframes and noembed content.
+      Not called: the docs build minifies our own pages with SWC.
+    expired_at: 2027-03-29
+  - id: CVE-2026-162110  # GHSA-8hjf-fpv2-qp3w
+    paths:
+      - "website/package-lock.json"
+    statement: >-
+      html-minifier-terser quadratic processing time on crafted input. Not
+      called: the docs build minifies our own pages with SWC.
+    expired_at: 2027-03-29
+  - id: CVE-2026-162111  # GHSA-w94h-pxwq-2r67
+    paths:
+      - "website/package-lock.json"
+    statement: >-
+      html-minifier-terser XSS through processScripts templates. Not called:
+      the docs build minifies our own pages with SWC.
+    expired_at: 2027-03-29
+  - id: CVE-2026-162112  # GHSA-64vc-xmc6-68xc
+    paths:
+      - "website/package-lock.json"
+    statement: >-
+      html-minifier-terser minifyURLs origin confusion. Not called: the docs
+      build minifies our own pages with SWC.
+    expired_at: 2027-03-29
+
+  # Pillow 13.0.0 is the newest release and no fix exists yet. The same finding is
+  # waived for pip-audit in the Makefile and security-scan.yml; remove all of them
+  # together once a fixed Pillow ships.
+  - id: CVE-2026-137940  # GHSA-rr9w-vmjp-9cg9
+    paths:
+      - "poetry.lock"
+    statement: >-
+      Pillow ImageMath crashes the process on INT32_MIN divided by -1. Nothing
+      in the SDK uses ImageMath.
+    expired_at: 2027-03-29
