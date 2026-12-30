@@ -414,7 +414,7 @@ class ImageMultiEditRequest(BaseModel):
     )
     modelId: str | None = Field(
         default=None,
-        description="Edit model ID (e.g. ``qwen-edit``, ``flux-2-max-edit``).",
+        description="Edit model ID (e.g. ``firered-image-edit``, ``flux-2-max-edit``).",
     )
     safe_mode: bool | None = Field(
         default=None,
